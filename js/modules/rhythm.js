@@ -43,7 +43,7 @@ const STATUS_TEXT = {
 
 const CAL_KEY = "gt1-rcal";
 let cal = null;            // збережене калібрування або null
-const CAL_V = 3;           // версія калібрування; старі (з іншим режимом мікрофона) не підходять
+const CAL_V = 4;           // версія калібрування; старі (з іншим режимом мікрофона чи без фільтра) не підходять
 try { cal = JSON.parse(localStorage.getItem(CAL_KEY)); } catch (e) {}
 if (cal && cal.v !== CAL_V) cal = null;
 
