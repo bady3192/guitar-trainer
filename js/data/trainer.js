@@ -27,37 +27,27 @@ export const PC_NAMES = ["До","До♯","Ре","Ре♯","Мі","Фа","Фа�
 
 // Вправи режиму «Ноти»: Рівень → Глава → Вправа.
 // Нота у вправах — номер ступеня: октава × 7 + нота (До=0 … Сі=6), запис "G4".
-// У скрипковому ключі це запис для гітари (звучить на октаву нижче), у басовому — як звучить.
+// Скрипковий ключ, гітарний запис (звучить на октаву нижче).
 // Типи вправ: new — нові ноти (add) + усі попередні цього ключа; rev — повторення;
-// key — ключові знаки (k > 0 дієзи, k < 0 бемолі); mixkey — змішані знаки до n;
-// mixclef — скрипковий і басовий упереміш, ключ змінюється кожні run[0]–run[1] нот.
-// input: "mic" — грати на гітарі; "piano" — натискати клавішу на екранній клавіатурі.
+// key — ключові знаки (k > 0 дієзи, k < 0 бемолі); mixkey — змішані знаки до n.
 export const EX_LEN = 100, NEW_SHARE = 0.3, UNLOCK_STARS = 3;
 const LI = {C: 0, D: 1, E: 2, F: 3, G: 4, A: 5, B: 6};
 const ns = t => t.split(" ").map(n => +n.slice(1) * 7 + LI[n[0]]);
 const G_IN = "E4 F4 G4 A4 B4 C5 D5 E5 F5", G_ALL = G_IN + " D4 C4 B3 A3 G5 A5 B5 C6";
-const F_IN = "G2 A2 B2 C3 D3 E3 F3 G3 A3", F_ALL = F_IN + " F2 E2 D2 C2 B3 C4 D4 E4";
 const KEYS = [1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6];
 const intro = (c, list) => list.map(x => x ? {t: "new", c, add: ns(x)} : {t: "rev", c});
 const keys = (c, all) => KEYS.map(k => ({t: "key", c, k, pool: ns(all)})).concat([3, 4, 5, 6].map(n => ({t: "mixkey", c, n, pool: ns(all)})));
-const mix = (run, ledg) => ({t: "mixclef", run, ledg, pools: {g: ns(ledg ? G_ALL : G_IN), f: ns(ledg ? F_ALL : F_IN)}});
 
 export const LEVELS = [
-  {name: "Рівень 1", desc: "Скрипковий ключ на гітарі, басовий і змішані ключі — на клавіатурі.", chapters: [
-    {name: "Скрипковий ключ: ноти на нотоносці", input: "mic", ex: intro("g", ["G4 C5", "B4", "A4", "E4", "D5", "E5", "F4", "F5", ""])},
-    {name: "Скрипковий ключ: додаткові лінії", input: "mic", ex: intro("g", ["D4", "C4", "B3", "A3", "G5", "A5", "B5", "C6", ""])},
-    {name: "Скрипковий ключ: ключові знаки", input: "mic", ex: keys("g", G_ALL)},
-    {name: "Скрипковий ключ: до трьох додаткових ліній", input: "mic", ex: intro("g", ["G3", "F3", "E3", "D6", "E6", ""])},
-    {name: "Басовий ключ: ноти на нотоносці", input: "piano", ex: intro("f", ["G2 C3", "B2", "A2", "D3", "E3", "F3", "G3", "A3", ""])},
-    {name: "Басовий ключ: додаткові лінії", input: "piano", ex: intro("f", ["F2", "E2", "D2", "C2", "B3", "C4", "D4", "E4", ""])},
-    {name: "Басовий ключ: ключові знаки", input: "piano", ex: keys("f", F_ALL)},
-    {name: "Скрипковий і басовий ключі разом", input: "piano", ex: [mix([4, 6], false), mix([4, 6], true), mix([1, 3], false), mix([1, 3], true)]},
+  {name: "Рівень 1", desc: "Скрипковий ключ на гітарі: ноти на нотоносці, додаткові лінії, ключові знаки.", chapters: [
+    {name: "Скрипковий ключ: ноти на нотоносці", ex: intro("g", ["G4 C5", "B4", "A4", "E4", "D5", "E5", "F4", "F5", ""])},
+    {name: "Скрипковий ключ: додаткові лінії", ex: intro("g", ["D4", "C4", "B3", "A3", "G5", "A5", "B5", "C6", ""])},
+    {name: "Скрипковий ключ: ключові знаки", ex: keys("g", G_ALL)},
+    {name: "Скрипковий ключ: до трьох додаткових ліній", ex: intro("g", ["G3", "F3", "E3", "D6", "E6", ""])},
   ]},
-  {name: "Рівень 2", desc: "Скоро.", chapters: []},
-  {name: "Рівень 3", desc: "Скоро.", chapters: []},
 ];
 // Пул для вправ new/rev: усі ноти цього ключа, введені досі в рівні
-LEVELS.forEach(lv => { const acc = {g: [], f: []}; lv.chapters.forEach(ch => ch.ex.forEach(x => {
+LEVELS.forEach(lv => { const acc = {g: []}; lv.chapters.forEach(ch => ch.ex.forEach(x => {
   if (x.t === "new") acc[x.c].push(...x.add);
   if (x.t === "new" || x.t === "rev") x.pool = acc[x.c].slice();
 })); });
