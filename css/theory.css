@@ -1,0 +1,6 @@
+/* Теорія й тести */
+.lesson{width:100%;text-align:left;background:var(--panel);color:var(--ink);border:0;border-radius:14px;padding:14px 16px;margin:8px 0;font:inherit;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
+.lesson small{color:var(--mute)}
+.opt{display:block;width:100%;text-align:left;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:11px 14px;margin:8px 0;font:inherit;cursor:pointer}
+.opt.right{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 20%,var(--bg))}
+.opt.wrong{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 20%,var(--bg))}

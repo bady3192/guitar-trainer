@@ -1,0 +1,5 @@
+/* Метроном */
+input[type=range]{width:100%;accent-color:var(--acc)}
+.dots{display:flex;gap:10px;justify-content:center;margin:14px 0}
+.dots b{width:22px;height:22px;border-radius:50%;border:2px solid var(--mute)}
+.dots b.beat{background:var(--acc);border-color:var(--acc)}

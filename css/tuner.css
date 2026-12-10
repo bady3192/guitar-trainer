@@ -1,0 +1,8 @@
+/* Тюнер */
+.meter{position:relative;height:44px;border-radius:8px;background:var(--bg);border:1px solid var(--line);margin:14px 0}
+.meter i{position:absolute;left:50%;top:0;bottom:0;width:2px;background:var(--mute)}
+.needle{position:absolute;top:4px;bottom:4px;width:6px;margin-left:-3px;border-radius:3px;background:var(--mute);left:50%;transition:left .12s}
+.strings{display:flex;justify-content:space-between;margin-top:10px}
+.strings span{width:15%;text-align:center;padding:6px 0;border-radius:8px;border:1px solid var(--line);font-weight:700}
+.strings span.hit{background:var(--acc);color:var(--accfg)}
+@media (prefers-reduced-motion:reduce){.needle{transition:none}}

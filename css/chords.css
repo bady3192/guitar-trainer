@@ -1,0 +1,5 @@
+/* Акорди */
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.chord{background:var(--panel);border-radius:14px;padding:10px;text-align:center}
+.chord svg{width:100%;max-width:130px;height:auto}
+.chord label{display:block;margin-top:6px;font-size:14px;color:var(--mute)}

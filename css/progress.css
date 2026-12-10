@@ -1,0 +1,3 @@
+/* Прогрес */
+.stat{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
+.bar{height:10px;border-radius:5px;background:var(--bg);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--acc)}
