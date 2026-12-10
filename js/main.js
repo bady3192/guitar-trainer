@@ -1,6 +1,7 @@
 // Точка входу. Щоб прибрати чи переставити розділ, змініть список MODULES.
 import {$} from "./core/dom.js";
 import {initTabs} from "./core/tabs.js";
+import {initWakeLock} from "./core/wakelock.js";
 import tuner from "./modules/tuner.js";
 import metronome from "./modules/metronome.js";
 import chords from "./modules/chords.js";
@@ -21,6 +22,7 @@ MODULES.forEach((m, i) => {
 });
 initTabs(MODULES);
 MODULES.forEach(m => m.init && m.init());
+initWakeLock(); // екран не гасне, поки застосунок відкритий
 
 // Хмарна синхронізація вантажиться окремо: якщо Firebase недоступний
 // (немає інтернету), решта застосунку все одно працює.
