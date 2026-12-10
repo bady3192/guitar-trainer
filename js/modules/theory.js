@@ -1,4 +1,4 @@
-// Розділ «Теорія»: 20 розділів → уроки → текст, вправи в тренажерах і тест.
+// Розділ «Теорія»: 20 розділів → уроки → текст, вправи в тренажерах і тест (питання по одному, залік від 80%).
 // Тексти й тести — у js/data/lessons.js. Вправи відкриваються в наявних вкладках
 // («Тренажер нот», «Тренажер ритму», «Акорди», «Тюнер», «Метроном»), тут їх не дублюємо.
 import {$} from "../core/dom.js";
@@ -10,6 +10,7 @@ import {SECTIONS, lessonKey} from "../data/lessons.js";
 
 const html = `<div id="tview"></div>`;
 const PASS = 3; // скільки зірок потрібно, щоб вправа зарахувалася в урок
+const PASS_SHARE = 0.8; // частка правильних відповідей, щоб тест зарахувався (8 з 10)
 const UA = {C: "До", D: "Ре", E: "Мі", F: "Фа", G: "Соль", A: "Ля", B: "Сі"};
 const MUS = 'fill="currentColor" font-family="Noto Music,Segoe UI Symbol,serif"';
 
@@ -88,6 +89,7 @@ function block(x, b) {
   if (x.chords) return '<div class="tchords">' + x.chords.map(c => '<div class="chord"><b style="font:700 20px Georgia,serif">' + c[0] + '</b>' + chordSvg(c[1], c[2]) + '</div>').join("") + '</div>';
   if (x.staff) return '<figure class="tfig">' + staffSvg(x.staff) + (x.cap ? '<figcaption>' + x.cap + '</figcaption>' : "") + '</figure>';
   if (x.go) return '<p><button class="btn ghost tgo" data-go="' + x.go + '">' + x.t + ' →</button></p>';
+  if (x.penta) return '<p><button class="btn ghost" data-p="' + b + '">▶ ' + x.t + '</button></p>';
   if (x.train || x.scale) {
     const st = drillStars(si, li, {b, x});
     return '<div class="tdrill" id="pb' + b + '"><button class="btn" data-p="' + b + '">▶ ' + x.t + '</button><span class="tst" aria-label="' + st + ' з 5 зірок">' + stars(st) + (st >= PASS ? " ✓" : "") + '</span></div>';
@@ -101,11 +103,9 @@ function renderLesson(s, l, focus) {
   let h = '<button class="btn ghost" data-back="section">← Розділ ' + (s + 1) + '</button>' +
     '<div class="card"><div class="tk">Урок ' + (s + 1) + '.' + (l + 1) + '</div><h2 class="th2">' + les.t + '</h2>' + les.body.map(block).join("") + '</div>';
   if (ds.length) h += '<p class="msg">Вправа зараховується в урок від ' + PASS + ' зірок. Після неї натисніть «До уроку».</p>';
-  h += '<h3 class="th3">Тест</h3>' + les.quiz.map((q, i) => '<div class="card"><b>' + q.q + '</b><div data-q="' + i + '">' +
-    q.o.map((t, j) => '<button class="opt" data-o="' + j + '">' + t + '</button>').join("") + '</div><p class="msg" id="fb' + i + '"></p></div>').join("") +
-    '<div id="tdone"></div>';
+  h += '<h3 class="th3">Тест</h3><div class="card" id="tquiz"></div><div id="tdone"></div>';
   show(h);
-  if (testDone(s, l)) tv.querySelectorAll("[data-q]").forEach(qd => { const q = les.quiz[+qd.dataset.q]; qd.dataset.ok = 1; qd.children[q.a].classList.add("right"); });
+  qz = null; quizIntro();
   doneNote();
   if (focus != null && $("pb" + focus)) $("pb" + focus).scrollIntoView({block: "center"});
 }
@@ -122,20 +122,54 @@ function doneNote() {
   el.innerHTML = h;
 }
 
-function answer(qd, j) {
-  if (qd.dataset.ok) return;
-  const i = +qd.dataset.q, q = SECTIONS[si].lessons[li].quiz[i], b = qd.children[j];
-  if (j === q.a) {
-    b.classList.add("right"); qd.dataset.ok = 1; $("fb" + i).textContent = "Правильно!";
-    if ([].every.call(tv.querySelectorAll("[data-q]"), x => x.dataset.ok)) { S.quiz[lessonKey(si, li)] = 1; mark(); doneNote(); }
-  } else { b.classList.add("wrong"); $("fb" + i).textContent = "Ще раз: перечитайте урок вище."; }
+/* ---------- Тест: питання по одному, у випадковому порядку ---------- */
+// qz = {order: порядок питань, opts: порядок варіантів для кожного, i: поточне, right: скільки правильно, picked: чи вже відповіли}
+let qz = null;
+const passMark = n => Math.ceil(n * PASS_SHARE);
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function quizIntro() {
+  const n = SECTIONS[si].lessons[li].quiz.length, done = testDone(si, li);
+  $("tquiz").innerHTML = '<p style="margin-top:0">' + n + ' питань. Урок зараховується від ' + passMark(n) + ' правильних відповідей.</p>' +
+    (done ? '<p class="tok">Тест здано ✓</p>' : "") + '<button class="btn' + (done ? " ghost" : "") + '" data-qstart="1">' + (done ? "Пройти ще раз" : "Почати тест") + '</button>';
+}
+function quizStart() {
+  const qs = SECTIONS[si].lessons[li].quiz;
+  qz = {order: shuffle(qs.map((x, i) => i)), opts: qs.map(q => shuffle(q.o.map((x, j) => j))), i: 0, right: 0, picked: false};
+  quizShow();
+}
+function quizShow() {
+  const qs = SECTIONS[si].lessons[li].quiz, k = qz.order[qz.i], q = qs[k];
+  $("tquiz").innerHTML = '<div class="tqhead"><span>Питання ' + (qz.i + 1) + ' з ' + qs.length + '</span><span>правильно: ' + qz.right + '</span></div>' +
+    '<span class="tbar tqbar"><i style="width:' + Math.round(100 * qz.i / qs.length) + '%"></i></span><p><b>' + q.q + '</b></p>' +
+    qz.opts[k].map(j => '<button class="opt" data-o="' + j + '">' + q.o[j] + '</button>').join("") + '<p class="msg" id="tfb"></p><div id="tqnext"></div>';
+  $("tquiz").scrollIntoView({block: "start", behavior: "smooth"});
+}
+function answer(j) {
+  if (!qz || qz.picked) return;
+  const qs = SECTIONS[si].lessons[li].quiz, k = qz.order[qz.i], q = qs[k];
+  qz.picked = true;
+  tv.querySelectorAll("#tquiz .opt").forEach(b => { if (+b.dataset.o === q.a) b.classList.add("right"); else if (+b.dataset.o === j) b.classList.add("wrong"); });
+  if (j === q.a) { qz.right++; $("tfb").textContent = "Правильно!"; } else $("tfb").textContent = "Неправильно. Правильна відповідь виділена зеленим.";
+  $("tqnext").innerHTML = '<button class="btn" data-qnext="1">' + (qz.i + 1 < qs.length ? "Далі →" : "Результат") + '</button>';
+  $("tqnext").scrollIntoView({block: "nearest", behavior: "smooth"});
+}
+function quizNext() {
+  const n = SECTIONS[si].lessons[li].quiz.length;
+  qz.i++; qz.picked = false;
+  if (qz.i < n) { quizShow(); return; }
+  const ok = qz.right >= passMark(n);
+  if (ok && !testDone(si, li)) { S.quiz[lessonKey(si, li)] = 1; mark(); }
+  $("tquiz").innerHTML = '<p class="tqres"><b>' + qz.right + ' з ' + n + '</b></p>' +
+    (ok ? '<p class="tok">Тест здано ✓</p>' : '<p class="msg">Потрібно ' + passMark(n) + '. Перечитайте урок і спробуйте ще раз.</p>') +
+    '<button class="btn ghost" data-qstart="1">Пройти ще раз</button>';
+  qz = null; doneNote();
 }
 
 function startDrill(b) {
   const x = SECTIONS[si].lessons[li].body[b], s = si, l = li;
   const back = () => { goTab("theory"); renderLesson(s, l, b); };
   goTab("notes");
-  practice(x.scale ? {title: x.t, scale: x.scale, back} : {title: x.t, notes: steps(x.train), key: pKey(s, l, b), back});
+  practice(x.penta ? {title: x.t, penta: x.penta, back} : x.scale ? {title: x.t, scale: x.scale, back} : {title: x.t, notes: steps(x.train), key: pKey(s, l, b), back});
 }
 
 function go(where) {
@@ -154,7 +188,9 @@ function init() {
     else if (b.dataset.next) renderLesson(si, li + 1);
     else if (b.dataset.go) go(b.dataset.go);
     else if (b.dataset.p) startDrill(+b.dataset.p);
-    else if (b.dataset.o) answer(b.parentNode, +b.dataset.o);
+    else if (b.dataset.qstart) quizStart();
+    else if (b.dataset.qnext) quizNext();
+    else if (b.dataset.o) answer(+b.dataset.o);
   };
   renderList();
   // прогрес оновився з хмари: перемалювати списки (урок не чіпаємо, щоб не скинути відповіді)

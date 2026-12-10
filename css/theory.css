@@ -28,3 +28,6 @@
 .tst{color:var(--acc);letter-spacing:1px}
 .tok{color:var(--ok);font-weight:700}
 .tchords .chord b{display:block}
+.tqhead{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+.tqbar{display:block;width:100%;margin:6px 0 4px}
+.tqres{font:700 28px Georgia,serif;margin:4px 0}
