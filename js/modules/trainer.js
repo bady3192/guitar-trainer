@@ -7,13 +7,14 @@ import {S, mark, onStateReplaced} from "../core/state.js";
 import {onPitch, startMic, stopMic, isListening} from "../core/pitch.js";
 import {noteOk, noteBad} from "../core/stats.js";
 import rhythm from "./rhythm.js";
-import {SCALES, SCALE_RANGE, PENTATONICS, STRING_NAMES, PC_NAMES, LEVELS, EX_LEN, NEW_SHARE, UNLOCK_STARS} from "../data/trainer.js";
+import {SCALES, POSITIONS, ROMAN, SHIFTS, scaleNotes, shiftNotes, scaleKey, shiftKey, PENTATONICS, STRING_NAMES, PC_NAMES, LEVELS, EX_LEN, NEW_SHARE, UNLOCK_STARS} from "../data/trainer.js";
 
 const html = `
 <div class="tsw" role="tablist" aria-label="Підрозділ тренажера"><button role="tab" id="tswN" aria-selected="true">Тренажер нот</button><button role="tab" id="tswR" aria-selected="false">Тренажер ритму</button></div>
 <div id="tNotes">
 <div id="sub" style="display:flex;gap:6px;margin-bottom:10px"></div>
 <select id="sel" class="sel" aria-label="Вибір гами" style="display:none"></select>
+<select id="pos" class="sel" aria-label="Вибір позиції" style="display:none"></select>
 <div id="nnav"></div>
 <div id="nplay">
 <div id="nhead" class="nhead"></div>
@@ -25,13 +26,13 @@ const html = `
 <p><button class="btn" id="nstart">Старт</button> <button class="btn ghost" id="nskip">Спочатку</button> <button class="btn ghost" id="nh">Підказка</button></p>
 </div>
 </div>
-<p class="msg">Гітарні ноти записують на октаву вище, ніж вони звучать. Зелені ноти вже зіграні, жовта — та, яку грати зараз, сірі — наступні. Якщо зіграти не ту ноту, вона стане червоною. У вправі 100 нот. Рахунок залежить від швидкості (до 100 балів за ноту, найбільше — якщо зіграти за 1,5 с) і помилок (−30 за кожну). Наступна вправа відкривається, коли маєте 3 зірки. Гами (усі 12 мажорних і 12 мінорних, перша позиція) граються від нижньої тоніки вгору до найвищої ноти, униз до найнижчої і назад до тоніки. У пентатоніці грайте ноти по порядку, зліва направо.</p>
+<p class="msg">Гітарні ноти записують на октаву вище, ніж вони звучать. Зелені ноти вже зіграні, жовта — та, яку грати зараз, сірі — наступні. Якщо зіграти не ту ноту, вона стане червоною. У вправі 100 нот. Рахунок залежить від швидкості (до 100 балів за ноту, найбільше — якщо зіграти за 1,5 с) і помилок (−30 за кожну). Наступна вправа відкривається, коли маєте 3 зірки. Гами (усі 12 мажорних і 12 мінорних) можна грати в позиціях I–VII: номер позиції — лад, на якому стоїть 1-й палець, кожен палець грає свій лад. Гама грається від нижньої тоніки вгору до найвищої ноти, униз до найнижчої і назад до тоніки. У «Переходах» гама йде вгору в нижчій позиції, після 3-ї струни переходить у вищу, а вниз — назад. Лад і струну кожної ноти видно в підказці. У пентатоніці грайте ноти по порядку, зліва направо.</p>
 </div>
 <div id="tRhythm" hidden>${rhythm.html}</div>`;
 
-const MODES = [["n", "Ноти"], ["s", "Гами"], ["p", "Пентатоніка"]];
-// mode: "n" ноти, "s" гами, "p" пентатоніка; seq — ноти на нотоносці; idx — яку грати; non — чи йде вправа
-let mode = "n", sel = 0, seq = [], idx = 0, hint = false, hold = 0, done = false, non = false;
+const MODES = [["n", "Ноти"], ["s", "Гами"], ["x", "Переходи"], ["p", "Пентатоніка"]];
+// mode: "n" ноти, "s" гами, "x" переходи між позиціями, "p" пентатоніка; pp — вибрана позиція (або пара позицій); seq — ноти на нотоносці; idx — яку грати; non — чи йде вправа
+let mode = "n", sel = 0, pp = 0, seq = [], idx = 0, hint = false, hold = 0, done = false, non = false;
 // Режим «Ноти»: Рівень → Глава → Вправа. view — що показано: "levels" | "chapters" | "ex" | "play";
 // L, C, E — вибрані рівень, глава, вправа; exSeq — 100 нот вправи, pos — яку грати,
 // errs — помилки, score — рахунок, t0 — коли поточна нота стала поточною (для швидкості).
@@ -82,7 +83,7 @@ function keySvg(k, x0) {
 }
 function exData() { return pract && pract.ex ? pract.ex : LEVELS[L].chapters[C].ex[E]; }
 /** Рядок нот із вікном (зіграні, поточна, наступні): вправи «Нот» і гами. */
-function running() { return mode === "n" || mode === "s"; }
+function running() { return mode === "n" || mode === "s" || mode === "x"; }
 function geo() {
   if (running()) {
     // поточна нота завжди на тому самому місці (4-та з 7); місце під ключові знаки
@@ -193,13 +194,22 @@ function makeEx() {
   }
   pos = 0; errs = 0; score = 0; times = []; t0 = performance.now();
 }
-/** Гама: від нижньої тоніки вгору до найвищої ноти позиції, униз до найнижчої і назад до тоніки. */
-function makeScale() {
-  const sc = SCALES[sel], notes = [];
-  for (let st = 20; st < 50; st++) {
-    const it = {s: st, a: alt(st % 7, sc.k), c: "g", k: sc.k, b: 0}, m = wMidi(it);
-    if (m >= SCALE_RANGE[0] && m <= SCALE_RANGE[1]) notes.push(it);
+/** Нота гами з [записана MIDI, струна, лад], записана знаками тональності k. */
+function scaleNote(n, k) {
+  const m = n[0];
+  for (let li = 0; li < 7; li++) {
+    const a = alt(li, k), r = m - 12 - SEMI[li] - a;
+    if (r % 12 === 0) return {s: (r / 12) * 7 + li, a, c: "g", k, b: 0, str: n[1], fr: n[2]};
   }
+}
+/** Назва позиції або переходу для списку й ключа прогресу. */
+function posName(i) { return mode === "x" ? ROMAN[SHIFTS[i][0]] + " ↔ " + ROMAN[SHIFTS[i][1]] + " позиція" : ROMAN[POSITIONS[i]] + " позиція" + (POSITIONS[i] === 1 ? " (лади 0–4)" : " (лади " + POSITIONS[i] + "–" + (POSITIONS[i] + 3) + ")"); }
+function recKey(sc, i) { return mode === "x" ? shiftKey(sc.name, SHIFTS[i]) : scaleKey(sc.name, POSITIONS[i]); }
+/** Гама: від нижньої тоніки вгору до найвищої ноти позиції, униз до найнижчої і назад до тоніки.
+ *  У «Переходах» знизу — нижча позиція, вгорі — вища. */
+function makeScale() {
+  const sc = SCALES[sel], data = mode === "x" ? shiftNotes(sc, SHIFTS[pp][0], SHIFTS[pp][1]) : scaleNotes(sc, POSITIONS[pp]);
+  const notes = data.map(n => scaleNote(n, sc.k));
   const t = notes.findIndex(x => x.s % 7 === sc.li), top = notes.length - 1, run = [];
   for (let i = t; i <= top; i++) run.push(notes[i]);
   for (let i = top - 1; i >= 0; i--) run.push(notes[i]);
@@ -253,7 +263,7 @@ function stopEx() { if (non) { non = false; $("nstart").textContent = "Стар�
 function endEx() {
   done = true; buildN(); drawStaff(); showHint();
   score = Math.max(0, score);
-  const n = mode === "n", lp = n && pract, rk = n ? key(L, C, E) : "s." + SCALES[sel].name;
+  const n = mode === "n", lp = n && pract, rk = n ? key(L, C, E) : recKey(SCALES[sel], pp);
   const st = starsOf(score * EX_LEN / exSeq.length), avg = times.length ? times.reduce((a, b) => a + b, 0) / times.length : 0;
   let r;
   // вправа з уроку йде в прогрес уроку (S.quiz), а не в рахунок рівнів і таблицю лідерів
@@ -261,7 +271,7 @@ function endEx() {
   else { r = (S.nex && S.nex[rk]) || [0, 0]; S.nex = S.nex || {}; S.nex[rk] = [Math.max(r[0], score), Math.max(r[1], st)]; }
   mark();
   const acc = Math.round(100 * exSeq.length / (exSeq.length + errs));
-  msg(n ? "Вправу завершено!" : "Гаму зіграно!");
+  msg(n ? "Вправу завершено!" : mode === "x" ? "Перехід зіграно!" : "Гаму зіграно!");
   const all = exList(L), i = all.findIndex(x => x[0] === C && x[1] === E), nx = all[i + 1], canNext = n && !lp && nx && isOpen(L, nx[0], nx[1]);
   const res = $("nres"); res.hidden = false;
   res.innerHTML = '<div class="nst big">' + stars(st) + '</div><p>Рахунок: <b>' + score + '</b>' + (score > r[0] && r[0] ? " — новий рекорд!" : "") +
@@ -282,7 +292,7 @@ function setSeq() {
   clearBad(); last = -1;
   if (mode === "n") {
     makeEx(); buildN(); $("nres").hidden = true;
-  } else if (mode === "s") { makeScale(); buildN(); $("nres").hidden = true; }
+  } else if (mode === "s" || mode === "x") { makeScale(); buildN(); $("nres").hidden = true; }
   else { seq = PENTATONICS[sel][1].map(fromData); idx = 0; $("nres").hidden = true; }
   hold = 0; done = false; refresh();
 }
@@ -333,13 +343,21 @@ function styleModes() {
 }
 
 function fillSelect() {
-  const L = mode === "s" ? SCALES : mode === "p" ? PENTATONICS : null, e = $("sel");
+  const sx = mode === "s" || mode === "x", L = sx ? SCALES : mode === "p" ? PENTATONICS : null, e = $("sel"), ps = $("pos");
+  const rs = k => (S.nex && S.nex[k]) || null;
   e.style.display = L ? "block" : "none"; e.innerHTML = "";
   if (L) L.forEach((x, i) => {
-    const o = document.createElement("option"), r = mode === "s" && S.nex && S.nex["s." + x.name];
-    o.value = i; o.textContent = mode === "s" ? x.name + (r ? "  " + stars(r[1]) : "") : x[0]; e.appendChild(o);
+    const o = document.createElement("option"), r = sx && rs(recKey(x, pp));
+    o.value = i; o.textContent = sx ? x.name + (r ? "  " + stars(r[1]) : "") : x[0]; e.appendChild(o);
   });
   e.value = sel;
+  // позиції (у «Гамах») або пари позицій (у «Переходах») із зірками для вибраної гами
+  ps.style.display = sx && !pract ? "block" : "none"; ps.innerHTML = "";
+  if (sx) (mode === "x" ? SHIFTS : POSITIONS).forEach((x, i) => {
+    const o = document.createElement("option"), r = rs(recKey(SCALES[sel], i));
+    o.value = i; o.textContent = posName(i) + (r ? "  " + stars(r[1]) : ""); ps.appendChild(o);
+  });
+  ps.value = pp;
 }
 
 /** Перемикач «Ноти» / «Ритм». Те, що сховали, зупиняємо (мікрофон нот, звук ритму). */
@@ -357,10 +375,11 @@ function init() {
   MODES.forEach(m => {
     const b = document.createElement("button");
     b.textContent = m[1]; b.style.cssText = "flex:1;padding:10px 4px";
-    b.onclick = () => { if (pract) leavePractice(false); if (mode === "n" && view === "play") stopEx(); mode = m[0]; sel = 0; seq = []; if (mode === "n") view = view === "play" ? "ex" : view; fillSelect(); if (mode !== "n") setSeq(); styleModes(); };
+    b.onclick = () => { if (pract) leavePractice(false); if (mode === "n" && view === "play") stopEx(); mode = m[0]; sel = 0; pp = 0; seq = []; if (mode === "n") view = view === "play" ? "ex" : view; fillSelect(); if (mode !== "n") setSeq(); styleModes(); };
     sub.appendChild(b);
   });
-  $("sel").onchange = function () { sel = +this.value; setSeq(); };
+  $("sel").onchange = function () { sel = +this.value; fillSelect(); setSeq(); };
+  $("pos").onchange = function () { pp = +this.value; fillSelect(); setSeq(); };
   $("nstart").onclick = () => {
     if (!non) {
       if (done && running()) setSeq(); // після завершення «Старт» починає вправу знову
@@ -397,6 +416,7 @@ function leavePractice(back) {
   if (non) { non = false; $("nstart").textContent = "Старт"; }
   stopEx(); pract = null;
   if (mode === "n") view = "levels"; else $("nhead").hidden = true;
+  fillSelect();
   render();
   if (back && p.back) p.back();
 }
@@ -411,7 +431,7 @@ export function practice(p) {
     mode = "p"; sel = Math.max(0, PENTATONICS.findIndex(x => x[0] === p.penta));
     fillSelect(); styleModes(); setSeq(); practHead(); $("nhead").hidden = false;
   } else if (p.scale) {
-    mode = "s"; sel = Math.max(0, SCALES.findIndex(x => x.name === p.scale));
+    mode = "s"; pp = 0; sel = Math.max(0, SCALES.findIndex(x => x.name === p.scale));
     fillSelect(); styleModes(); setSeq(); practHead(); $("nhead").hidden = false;
   } else {
     p.ex = {t: "rev", c: "g", pool: p.notes}; p.len = p.len || 30;

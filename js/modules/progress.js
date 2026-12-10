@@ -73,8 +73,8 @@ function notesCard() {
     const r = S.nex && S.nex[(l + 1) + "." + (c + 1) + "." + (e + 1)]; total++;
     if (r) { stars += r[1]; if (r[1] >= UNLOCK_STARS) passed++; }
   })));
-  const sc = Object.keys(S.nex || {}).filter(k => k.indexOf("s.") === 0).length;
-  return h + barRow("Вправ пройдено (від " + UNLOCK_STARS + " зірок)", passed, total) + barRow("Зірок зібрано", stars, total * 5) + stat("Гам зіграно", sc);
+  const ks = Object.keys(S.nex || {}), sc = ks.filter(k => k.indexOf("s.") === 0).length, sx = ks.filter(k => k.indexOf("x.") === 0).length;
+  return h + barRow("Вправ пройдено (від " + UNLOCK_STARS + " зірок)", passed, total) + barRow("Зірок зібрано", stars, total * 5) + stat("Гам зіграно (гама + позиція)", sc) + stat("Переходів між позиціями зіграно", sx);
 }
 
 function rhythmCard() {

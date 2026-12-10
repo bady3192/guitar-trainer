@@ -14,6 +14,46 @@ export const SCALES = [
   ["Ре мінор", -1, 1], ["Соль мінор", -2, 4], ["До мінор", -3, 0], ["Фа мінор", -4, 3], ["Сі♭ мінор", -5, 6],
 ].map(x => ({name: x[0], k: x[1], li: x[2]}));
 
+// Позиції гам: номер позиції — лад, на якому стоїть 1-й палець (палець на лад: лади p…p+3,
+// якщо нота гами випадає між струнами — тягнемося на лад p−1). Позиція I — як і раніше,
+// лади 0–4 з відкритими струнами (ключ прогресу "s.<гама>" не змінився).
+export const POSITIONS = [1, 2, 3, 4, 5, 6, 7];
+export const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+// Переходи між позиціями: гама вгору в нижчій позиції, на 3-й струні — перехід у вищу, і назад униз
+export const SHIFTS = [[1, 3], [1, 5], [3, 5], [5, 7]];
+const OPEN_W = [0, 76, 71, 67, 62, 57, 52], SEMI7 = [0, 2, 4, 5, 7, 9, 11];
+const SH_ORD = [3, 0, 4, 1, 5, 2, 6], FL_ORD = [6, 2, 5, 1, 4, 0, 3];
+/** Звуки гами (0…11) з ключовими знаками k. */
+function scalePcs(k) {
+  return SEMI7.map((x, li) => (x + (k > 0 && SH_ORD.slice(0, k).includes(li) ? 1 : k < 0 && FL_ORD.slice(0, -k).includes(li) ? -1 : 0) + 12) % 12);
+}
+/** Ноти гами в позиції p, знизу вгору: [записана MIDI, струна, лад]. */
+export function scaleNotes(sc, p) {
+  const pcs = scalePcs(sc.k), inS = m => pcs.includes(m % 12), out = [];
+  if (p === 1) { // лади 0–4: кожна нота на найнижчому ладу
+    for (let m = SCALE_RANGE[0]; m <= SCALE_RANGE[1]; m++) if (inS(m)) {
+      let best = [1, 99]; for (let i = 1; i <= 6; i++) { const f = m - OPEN_W[i]; if (f >= 0 && f < best[1]) best = [i, f]; }
+      out.push([m, best[0], best[1]]);
+    }
+    return out;
+  }
+  for (let i = 6; i >= 1; i--) for (let f = p; f <= p + 3; f++) if (inS(OPEN_W[i] + f)) out.push([OPEN_W[i] + f, i, f]);
+  out.sort((a, b) => a[0] - b[0]);
+  // пропущені ноти між струнами: 1-й палець тягнеться на лад p−1 вищої струни
+  const lo = out[0][0], hi = out[out.length - 1][0];
+  for (let m = lo; m < hi; m++) if (inS(m) && !out.some(x => x[0] === m)) {
+    for (let i = 1; i <= 6; i++) if (m - OPEN_W[i] === p - 1) { out.push([m, i, p - 1]); break; }
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+/** Перехід: позиція a до 3-ї струни включно, вище — позиція b. */
+export function shiftNotes(sc, a, b) {
+  const A = scaleNotes(sc, a), top = Math.max(...A.filter(x => x[1] >= 3).map(x => x[0]));
+  return A.filter(x => x[0] <= top).concat(scaleNotes(sc, b).filter(x => x[0] > top));
+}
+export function scaleKey(name, p) { return p === 1 ? "s." + name : "s." + name + "." + p; }
+export function shiftKey(name, s) { return "x." + name + "." + s[0] + "-" + s[1]; }
+
 // Режим «Пентатоніка»
 export const PENTATONICS = [
   ["Мі мінор, відкрита позиція", [[52,6,0],[55,6,3],[57,5,0],[59,5,2],[62,4,0],[64,4,2],[67,3,0],[69,3,2],[71,2,0],[74,2,3],[76,1,0],[79,1,3]]],

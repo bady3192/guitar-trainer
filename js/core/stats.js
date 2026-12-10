@@ -5,7 +5,7 @@
 //     rok/rbad — удари в ритмі (влучання «добре» і краще / промахи); rms/rn — сума |відхилення| мс і кількість
 //   S.st.n["Фа♯"] = [ok, bad] — по назві ноти
 import {S, today, save} from "./state.js";
-import {LEVELS, SCALES} from "../data/trainer.js";
+import {LEVELS, SCALES, POSITIONS, SHIFTS, scaleKey, shiftKey} from "../data/trainer.js";
 
 let saveT = 0;
 function day() {
@@ -50,7 +50,8 @@ export function mergeStats(a, b) {
 export function rating() {
   let score = 0, stars = 0;
   // лише вправи й гами, які є зараз (старі результати прибраних глав не рахуються)
-  const live = new Set(SCALES.map(x => "s." + x.name));
+  const live = new Set();
+  SCALES.forEach(x => { POSITIONS.forEach(p => live.add(scaleKey(x.name, p))); SHIFTS.forEach(s => live.add(shiftKey(x.name, s))); });
   LEVELS.forEach((lv, l) => lv.chapters.forEach((ch, c) => ch.ex.forEach((x, e) => live.add((l + 1) + "." + (c + 1) + "." + (e + 1)))));
   Object.keys(S.nex || {}).forEach(k => { if (live.has(k)) { score += S.nex[k][0] || 0; stars += S.nex[k][1] || 0; } });
   let ok = 0, bad = 0;
