@@ -20,3 +20,6 @@
 .nback{background:none;border:0;color:var(--acc);font:inherit;font-weight:700;padding:6px 0;margin-bottom:4px;cursor:pointer}
 .nhead{margin-bottom:8px}.nhead .nk{color:var(--mute);font-size:.9em}
 .nres{margin:6px 0}
+/* Клавіатура піаніно для глав, де ноту вводять з екрана */
+.piano{display:block;width:100%;max-width:360px;margin:8px auto;touch-action:manipulation;cursor:pointer;user-select:none;-webkit-user-select:none}
+.piano[hidden]{display:none}
