@@ -3,3 +3,51 @@
 .chord{background:var(--panel);border-radius:14px;padding:10px;text-align:center}
 .chord svg{width:100%;max-width:130px;height:auto}
 .chord label{display:block;margin-top:6px;font-size:14px;color:var(--mute)}
+button.chord{display:block;width:100%;border:1px solid var(--line);color:var(--ink);font:inherit;cursor:pointer}
+button.chord>b{display:block;font:700 22px Georgia,serif}
+.cinfo{display:block;font-size:12px;color:var(--mute);margin-top:3px}
+/* Позначки: вивчив — зелена, повторити — жовта */
+.cbadge{display:inline-block;margin-top:6px;font-size:12px;font-weight:700;border-radius:6px;padding:2px 8px}
+.cbadge.ok{background:var(--ok);color:var(--bg)}
+.cbadge.r{background:#f2c230;color:#2b2200}
+.cbadge.no{color:var(--mute);font-weight:400;padding:2px 0}
+/* Послідовності */
+.pitem{display:block;width:100%;text-align:left;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;font:inherit;cursor:pointer}
+.pk{display:block;color:var(--mute);font-size:14px;margin-bottom:6px}
+.pch{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:center}
+.pch b{display:block;font:700 17px Georgia,serif}
+.pch svg{width:100%;max-width:80px;height:auto}
+/* Тренажер */
+.ctstage{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;font-size:14px;text-align:left}
+.ctstage span{color:var(--mute)}
+.ctdots{display:flex;gap:4px;width:100%}
+.ctdots i{flex:1;height:5px;border-radius:3px;background:var(--line)}
+.ctdots i.on{background:var(--ok)}
+.ctseq{display:flex;gap:6px;width:100%}
+.ctseq em{flex:1;font-style:normal;font-weight:700;border-radius:8px;padding:4px 0;background:var(--bg);text-align:center;color:var(--ink)}
+.ctseq em.cur{background:var(--acc);color:var(--accfg)}
+.ctseq em.ok{background:var(--ok);color:var(--bg)}
+.ctseq em.bad{background:var(--bad);color:var(--bg)}
+.ctdiag{display:flex;justify-content:center;align-items:flex-end;gap:10px;margin-top:8px}
+.ctch{flex:1;max-width:190px}
+.ctch b{display:block;font:700 30px Georgia,serif}
+.ctch svg{width:100%;height:auto}
+.ctch.next{max-width:110px;opacity:.6}
+.ctch.next b{font-size:15px}
+.ctstr{display:flex;gap:4px;justify-content:center;margin:6px 0}
+.cts{flex:1;max-width:52px;border-radius:8px;padding:4px 0;background:var(--bg);font-weight:700;font-size:13px}
+.cts i{display:block;font-style:normal;font-weight:400;font-size:11px;color:var(--mute)}
+.cts.off{opacity:.45}
+.cts.cur{background:var(--acc);color:var(--accfg)}.cts.cur i{color:var(--accfg)}
+.cts.err{background:var(--bad)}
+.cts.done{background:var(--ok);color:var(--bg)}.cts.done i{color:var(--bg)}
+.ctmsg{min-height:48px;margin:8px 0;font-weight:700}
+.ctmsg.ok{color:var(--ok)}.ctmsg.bad{color:var(--bad)}
+.ctmeter{display:flex;gap:2px;height:54px;align-items:flex-end;margin:4px 0}
+.ctmeter span{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+.ctmeter i{display:block;background:var(--line);border-radius:2px 2px 0 0;min-height:1px}
+.ctmeter span.in i{background:var(--acc)}
+.ctmeter b{font-size:8px;font-weight:400;color:var(--mute);line-height:1.4;overflow:hidden}
+.ctacc{font:700 48px/1 Georgia,serif;margin:6px 0}
+.ctset label{display:block;font-size:14px;color:var(--mute)}
+.ctset .sel{margin-top:4px;color:var(--ink)}

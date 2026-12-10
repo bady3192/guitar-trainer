@@ -2,7 +2,7 @@
 // Точність і помилки беруться з S.st (див. core/stats.js): записуються з оновлення, де їх додали.
 import {$} from "../core/dom.js";
 import {S, resetState, onStateReplaced, today, save} from "../core/state.js";
-import {CHORDS} from "../data/chords.js";
+import {CHORDS, PROGRESSIONS} from "../data/chords.js";
 import {theoryCounts} from "./theory.js";
 import {LEVELS, UNLOCK_STARS} from "../data/trainer.js";
 import {cleanNick, rating} from "../core/stats.js";
@@ -10,12 +10,13 @@ import {cleanNick, rating} from "../core/stats.js";
 const html = `
 <div class="card" id="pnotes"></div>
 <div class="card" id="prhythm"></div>
+<div class="card" id="pchords"></div>
 <div class="card" id="pstats"></div>
 <div class="card"><p id="acc" class="msg" style="margin-top:0">Прогрес зберігається лише на цьому пристрої</p><button class="btn" id="login">Увійти через Google</button>
 <label class="pnick">Нікнейм для таблиці лідерів <span><input id="nick" maxlength="20" autocomplete="nickname" placeholder="3–20 символів"><button class="btn ghost" id="nicksave">Зберегти</button></span></label>
 <p id="nickmsg" class="msg"></p></div>
 <div class="card"><h3 class="th">Таблиця лідерів</h3>
-<p class="msg">Очки — сума найкращих рахунків у вправах і гамах, поділена на 100: кожна вправа дає до 100 очок і рахується один раз. Показуються лише нікнейм, очки, зірки й точність.</p>
+<p class="msg">Очки — сума найкращих рахунків у вправах і гамах, поділена на 100: кожна вправа дає до 100 очок і рахується один раз. Кожен акорд і кожна акордова послідовність дають стільки очок, яка в них найкраща точність (до 100). Показуються лише нікнейм, очки, зірки й точність.</p>
 <div id="lb" class="lb"><p class="msg">Таблиця завантажується, коли є з'єднання з базою.</p></div>
 <p><button class="btn ghost" id="lbrefresh">Оновити</button></p></div>
 <p><button class="btn ghost" id="reset">Скинути прогрес</button></p>`;
@@ -85,12 +86,26 @@ function rhythmCard() {
     stat("Ударів усього", sum(all, "rok") + sum(all, "rbad")) + chart(last7, "rok", "rbad", "Удари в долю за останні дні занять");
 }
 
+function chordsCard() {
+  const all = lastDays(["cok", "cbad"], 9999), last7 = all.slice(-7), acc = pc(sum(all, "cok"), sum(all, "cbad")), cp = S.cp || {};
+  const names = CHORDS.map(c => c[0]), learned = names.filter(k => S.chords[k] === true).length, rep = names.filter(k => S.chords[k] === "r");
+  const reps = names.reduce((s, k) => s + ((cp[k] && cp[k].rs) || 0) + ((cp[k] && cp[k].rb) || 0), 0);
+  const pl = PROGRESSIONS.filter(p => cp["p:" + p.id] && cp["p:" + p.id].n && cp["p:" + p.id].a >= 90).length;
+  let h = '<h3 class="th">Акорди</h3>';
+  if (acc !== null) h += '<div class="phero"><div><b>' + acc + '%</b><span>струн і ударів правильно</span></div><div><b>' + reps + '</b><span>повторень акордів</span></div></div>';
+  else h += '<p class="msg">Точність з\'явиться після першого заняття в тренажері акордів (натисніть на акорд у розділі «Акорди»).</p>';
+  h += barRow("Акорди вивчено", learned, CHORDS.length) + barRow("Послідовності вивчено", pl, PROGRESSIONS.length);
+  if (rep.length) h += stat("Повторити", rep.join(", "));
+  return h + chart(last7, "cok", "cbad", "Точність акордів за останні дні занять");
+}
+
 function render() {
-  const c = Object.keys(S.chords).filter(k => S.chords[k]).length, tc = theoryCounts(), d = Object.keys(S.days).length;
+  const c = CHORDS.filter(x => S.chords[x[0]] === true).length, tc = theoryCounts(), d = Object.keys(S.days).length;
   let streak = 0; const dt = new Date();
   while (S.days[dt.toISOString().slice(0, 10)]) { streak++; dt.setDate(dt.getDate() - 1); }
   $("pnotes").innerHTML = notesCard();
   $("prhythm").innerHTML = rhythmCard();
+  $("pchords").innerHTML = chordsCard();
   if (document.activeElement !== $("nick")) $("nick").value = S.nick || "";
   nickMsg();
   $("pstats").innerHTML = '<h3 class="th">Загалом</h3>' + stat("Днів занять", d) + stat("Поспіль зараз", streak) + stat("Нот зіграно", S.notes || 0)
