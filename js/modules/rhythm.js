@@ -11,6 +11,7 @@
 // "gt1-tlat") окремо від прогресу й не синхронізуються: у кожного пристрою вони свої.
 import {$} from "../core/dom.js";
 import {mark} from "../core/state.js";
+import {rhythmHit} from "../core/stats.js";
 import {BPM, BEATS, GRADES, MISS_TEXT, WINDOW, HISTORY, CAL} from "../data/rhythm.js";
 
 const html = `
@@ -114,7 +115,7 @@ function sched() {
   const late = ac.currentTime - (ac.outputLatency || 0) - lat - WINDOW / 1000 - 0.05;
   while (beats.length && beats[0].t < late) {
     const b = beats.shift();
-    if (b.n >= BEATS && !b.hit) { n.m++; show(null, "Пропущено"); }
+    if (b.n >= BEATS && !b.hit) { n.m++; rhythmHit(null, false); show(null, "Пропущено"); }
   }
 }
 
@@ -131,11 +132,12 @@ function hit(t, side) {
   let best = null;
   beats.forEach(b => { if (Math.abs(tt - b.t) <= w && (!best || Math.abs(tt - b.t) < Math.abs(tt - best.t))) best = b; });
   if (best && best.n < BEATS) return null; // під час відліку не рахуємо
-  if (!best) { if (beats.length && beats[beats.length - 1].n >= BEATS && tt > startT) { n.m++; show(null, who + "поза долею"); return "miss"; } return null; }
-  if (best.hit) { n.m++; show(null, who + "зайвий удар"); return "miss"; }
+  if (!best) { if (beats.length && beats[beats.length - 1].n >= BEATS && tt > startT) { n.m++; rhythmHit(null, false); show(null, who + "поза долею"); return "miss"; } return null; }
+  if (best.hit) { n.m++; rhythmHit(null, false); show(null, who + "зайвий удар"); return "miss"; }
   best.hit = true;
   const off = ms(tt - best.t), g = grade(off);
   if (!g) n.m++; else if (g === GRADES[0]) n.p++; else n.g++;
+  rhythmHit(off, !!g);
   show(off, who + (g ? g.text : MISS_TEXT));
   return g ? g.cls : "miss";
 }

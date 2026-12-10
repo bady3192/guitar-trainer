@@ -6,6 +6,7 @@
 import {$} from "../core/dom.js";
 import {S, mark, onStateReplaced} from "../core/state.js";
 import {onPitch, startMic, stopMic, isListening} from "../core/pitch.js";
+import {noteOk, noteBad} from "../core/stats.js";
 import rhythm from "./rhythm.js";
 import {SCALES, SCALE_RANGE, PENTATONICS, STRING_NAMES, PC_NAMES, LEVELS, EX_LEN, NEW_SHARE, UNLOCK_STARS} from "../data/trainer.js";
 
@@ -328,7 +329,7 @@ function midiOf(f) { const x = 69 + 12 * Math.log(f / 440) / Math.LN2, m = Math.
 function wrong(pc, it) {
   const was = bad; bad = 1; clearTimeout(badT);
   badT = setTimeout(() => { bad = 0; if (!done) refresh(); }, 900);
-  if (!was || piano()) { if (running()) { errs++; score -= 30; } drawStaff(); showHint(); }
+  if (!was || piano()) { noteBad(nameOf(it)); if (running()) { errs++; score -= 30; } drawStaff(); showHint(); }
   msg("Не та нота: це " + PC_NAMES[pc] + ", а треба " + nameOf(it));
 }
 /** Мікрофон: неправильна нота — 3 кадри поспіль та сама чужа нота. */
@@ -344,10 +345,10 @@ function checkWrong(f, it) {
 function correct(it) {
   hold = 0; clearBad(); last = sMidi(it); S.notes = (S.notes || 0) + 1; mark();
   if (running()) {
-    const now = performance.now(), t = (now - t0) / 1000; t0 = now; times.push(t); score += notePts(t);
+    const now = performance.now(), t = (now - t0) / 1000; t0 = now; times.push(t); score += notePts(t); noteOk(nameOf(it), t);
     pos++; if (pos >= exSeq.length) endEx(); else { buildN(); refresh(); }
   }
-  else { idx++; if (idx >= seq.length) { done = true; drawStaff(); showHint(); msg("Готово! Усе зіграно ✓"); setTimeout(setSeq, 2000); } else refresh(); }
+  else { noteOk(nameOf(it)); idx++; if (idx >= seq.length) { done = true; drawStaff(); showHint(); msg("Готово! Усе зіграно ✓"); setTimeout(setSeq, 2000); } else refresh(); }
 }
 
 /** Викликається спільним мікрофоном кожні 90 мс. */
