@@ -75,7 +75,7 @@ function needTap() {
   status("tap");
   const go = () => {
     ["pointerdown", "keydown"].forEach(e => document.removeEventListener(e, go, true));
-    if (ac) ac.resume().then(() => { if (stream) status("on"); });
+    if (ac && stream && ac.state !== "closed") ac.resume().then(() => { if (stream) status("on"); });
   };
   ["pointerdown", "keydown"].forEach(e => document.addEventListener(e, go, true));
 }
