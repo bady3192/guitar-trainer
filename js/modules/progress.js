@@ -99,7 +99,7 @@ function render() {
 
 function nickMsg() {
   const r = rating();
-  $("nickmsg").textContent = S.nick ? "Ваші очки: " + r.score + " · зірок " + r.stars + " · точність " + r.acc + "%. Щоб потрапити в таблицю, увійдіть через Google." : "Задайте нікнейм, щоб потрапити в таблицю лідерів (потрібен вхід через Google).";
+  $("nickmsg").textContent = S.nick ? "Ваші очки: " + r.score + " · зірок " + r.stars + " · точність " + r.acc + "%. У таблиці ви з’явитеся, коли ввійдете через Google." : "Задайте нікнейм, щоб потрапити в таблицю лідерів (потрібен вхід через Google).";
 }
 
 function init() {
