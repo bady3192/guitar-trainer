@@ -1,2 +1,6 @@
 /* Тренажер нот, гам і пентатоніки */
 .sel{width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit;margin-bottom:6px}
+/* Перемикач підрозділів «Ноти» / «Ритм» */
+.tsw{display:flex;background:var(--panel);border-radius:12px;padding:4px;margin-bottom:12px}
+.tsw button{flex:1;background:none;border:0;border-radius:9px;padding:10px 4px;font:inherit;font-weight:700;color:var(--mute);cursor:pointer}
+.tsw button[aria-selected=true]{background:var(--acc);color:var(--accfg)}

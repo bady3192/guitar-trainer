@@ -1,0 +1,28 @@
+/* Тренажер ритму (підрозділ вкладки «Тренажер») */
+.rbig{font-size:56px;min-height:60px}
+.rbig.perfect{color:var(--ok)}.rbig.good{color:var(--acc)}.rbig.miss{color:var(--bad)}
+/* Шкала «рано — пізно»: центр — точно в долю */
+.rbar{position:relative;height:40px;border-radius:8px;background:var(--bg);border:1px solid var(--line);margin:12px 0 6px;overflow:hidden}
+.rbar i{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--mute)}
+.rbar span{position:absolute;bottom:2px;font-size:11px;color:var(--mute)}
+.rbar span:first-of-type{left:6px}.rbar span:last-of-type{right:6px}
+.rbar b{position:absolute;top:9px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--bad)}
+.rbar b.perfect{background:var(--ok)}.rbar b.good{background:var(--acc)}
+.rdots{display:flex;gap:10px;justify-content:center;margin:12px 0}
+.rdots b{width:18px;height:18px;border-radius:50%;border:2px solid var(--mute)}
+.rdots b.beat{background:var(--acc);border-color:var(--acc)}
+.rstats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0;font-size:12px;color:var(--mute)}
+.rstats b{display:block;font-size:22px;color:var(--ink)}
+.rstats .perfect b{color:var(--ok)}.rstats .good b{color:var(--acc)}.rstats .miss b{color:var(--bad)}
+.rtempo{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}
+.rtempo b{font-size:22px}
+.rtempo .btn{min-width:52px}
+.rh{margin:0 0 4px;font-size:17px}
+/* Рівень мікрофона; риска — поріг, вище якого звук вважається ударом */
+.rlevel{position:relative;height:14px;border-radius:7px;background:var(--bg);border:1px solid var(--line);margin:10px 0;overflow:hidden}
+.rlevel i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--ok);transition:width .05s linear}
+.rlevel b{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:var(--bad)}
+.rsens{display:block;font-size:14px;color:var(--mute)}
+.btn:disabled{opacity:.45;cursor:default}
+@media (prefers-reduced-motion:reduce){.rlevel i{transition:none}}
+#tRhythm input[type=range]{width:100%;accent-color:var(--acc)}

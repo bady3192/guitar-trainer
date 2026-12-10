@@ -6,19 +6,23 @@
 index.html               — оболонка: заголовок, нижня панель, підключення CSS і js/main.js
 css/
   base.css               — тема (світла/темна), макет, картки, кнопки, навігація
-  tuner.css  metronome.css  chords.css  trainer.css  theory.css  progress.css
+  tuner.css  metronome.css  chords.css  trainer.css  rhythm.css  theory.css  progress.css
 js/
   main.js                — список розділів (MODULES) і запуск
   core/
     dom.js               — $(id)
     state.js             — прогрес у localStorage ("gt1"): S, save(), mark(), скидання, злиття з хмарою
     tabs.js              — нижні вкладки
-    pitch.js             — мікрофон і визначення висоти звуку (спільний для Тюнера й Тренажера)
+    pitch.js             — мікрофон і визначення висоти звуку (спільний для Тюнера й Тренажера нот)
+    onset.js             — окремий мікрофон для тренажера ритму: удари й клацання на одному годиннику
+    onset-worklet.js     — AudioWorklet, що знаходить удари (оплески) з точністю до семпла
   modules/
     tuner.js  metronome.js  chords.js  trainer.js  theory.js  progress.js
+    rhythm.js            — тренажер ритму; не окрема вкладка, його підключає trainer.js
   data/
     chords.js            — схеми акордів
     trainer.js           — ноти, гами, пентатоніки
+    rhythm.js            — темп, межі оцінок «точно/добре», параметри калібрування
     lessons.js           — уроки теорії й тести
   sync/
     firebase-sync.js     — вхід через Google і синхронізація у Firestore (конфіг без змін)
@@ -47,6 +51,12 @@ export default {id: "metro", title: "Метроном", html: `...розмітк
 * **Синхронізація** реєструється в `core/state.js` (`setPushHandler`) і викликає `mergeIn` / `applyRemote`;
   розділи Акорди, Теорія й Прогрес перемальовуються через `onStateReplaced`.
   Вона вантажиться окремо, тож без інтернету решта застосунку працює. Їй потрібні кнопка `#login` і текст `#acc` з розділу Прогрес.
+
+* **Тренажер** має два підрозділи: «Тренажер нот» (`trainer.js`) і «Тренажер ритму» (`rhythm.js`).
+  Ритм бере звук із `core/onset.js`, а не з `pitch.js`: там увімкнене ехоподавлення, щоб клацання з динаміка
+  не зараховувались як оплески. Перемикання між підрозділами вимикає мікрофон того, що сховали.
+  Калібрування ритму (шум, гучність оплеску, затримка) зберігається в `localStorage` під ключем `gt1-rcal`,
+  окремо від прогресу й без синхронізації, бо затримка звуку в кожного пристрою своя.
 
 ## Запуск
 
