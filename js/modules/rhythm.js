@@ -30,7 +30,9 @@ const html = `
 <p class="msg" id="rcalmsg"></p>
 <div class="rlevel" aria-hidden="true"><i id="rlvl"></i><b id="rthr"></b></div>
 <label class="rsens">Чутливість <input type="range" id="rsens" min="-5" max="5" step="1" value="0"></label>
-<p><button class="btn ghost" id="rcal">Калібрувати</button></p>
+<label class="rsens">Затримка: <b id="rlatv">—</b> <input type="range" id="rlat" min="0" max="250" step="1" value="0" aria-label="Затримка, мс"></label>
+<p class="msg" style="margin:0">Якщо удари точно в такт показує як «пізно» — збільште затримку, якщо «рано» — зменште.</p>
+<p><button class="btn ghost" id="rcal">Калібрувати</button> <button class="btn ghost" id="rlatreset">Скинути затримку</button></p>
 </div>
 <p class="msg">Перший такт — відлік, його не рахуємо. Плескайте або вдаряйте по струнах різко й коротко. У навушниках найточніше; якщо грає динамік, спершу відкалібруйте.</p>`;
 
@@ -51,6 +53,21 @@ let bpm = BPM.start, sens = cal && cal.sens || 0;
 // mode: "" — нічого, "run" — вправа, "cal" — калібрування
 let mode = "", startT = 0, timer = 0, nextT = 0, beat = 0, beats = [], hist = [], n = {p: 0, g: 0, m: 0}, lat = 0;
 let calData = null, calTimers = [], want = ""; // want: яка кнопка вмикала мікрофон
+
+// Ручна затримка, мс (повзунок). null — беремо виміряну калібруванням.
+// Зберігається на пристрої поруч із калібруванням (не синхронізується).
+const LAT_KEY = "gt1-rlat", LAT_MAX = 250;
+let latManual = null;
+try { const v = JSON.parse(localStorage.getItem(LAT_KEY)); if (typeof v === "number") latManual = v; } catch (e) {}
+function saveLat() { try { if (latManual === null) localStorage.removeItem(LAT_KEY); else localStorage.setItem(LAT_KEY, JSON.stringify(latManual)); } catch (e) {} }
+/** Затримка, мс, яку зараз віднімаємо від часу удару: ручна, інакше виміряна, інакше null. */
+function latMs() { return latManual !== null ? latManual : cal ? cal.lat : null; }
+function showLat() {
+  const v = latMs(), r = $("rlat");
+  r.max = Math.max(LAT_MAX, v || 0); r.value = v === null ? 0 : v;
+  $("rlatv").textContent = v === null ? "не виміряна" : v + " мс" + (latManual !== null && cal && latManual !== cal.lat ? " (вручну, виміряно " + cal.lat + ")" : latManual !== null ? " (вручну)" : " (виміряно)");
+  $("rlatreset").disabled = latManual === null;
+}
 
 const ms = s => Math.round(s * 1000);
 function thr() { return (cal ? cal.thr : DEFAULT_CAL.thr) * Math.pow(2, -sens / 2.5); }
@@ -146,7 +163,8 @@ function startRun() {
   msg("Слухайте відлік…");
   const ac = ctx();
   // Без калібрування беремо затримку, яку повідомляє браузер (часто неповну).
-  lat = cal ? cal.lat / 1000 : (ac.outputLatency || 0) + (ac.baseLatency || 0) + 0.01;
+  const lm = latMs();
+  lat = lm !== null ? lm / 1000 : (ac.outputLatency || 0) + (ac.baseLatency || 0) + 0.01;
   setMask(cal ? cal.loop || 0 : 0, cal ? cal.bleed || 0 : 0); applyThr(thr());
   nextT = ac.currentTime + 0.3; startT = nextT + (BEATS - 0.5) * 60 / bpm; timer = setInterval(sched, 25); mark();
 }
@@ -268,6 +286,7 @@ function calFinish() {
       : d.bleed && clap < d.bleed * 1.5 ? "Клацання з динаміка майже такі ж гучні, як оплески: зменште гучність, плескайте сильніше або візьміть навушники." : "",
   };
   sens = 0; $("rsens").value = 0; saveCal();
+  latManual = null; saveLat(); // нове калібрування — нова виміряна затримка
   stopCal("");
 }
 
@@ -277,7 +296,7 @@ function stopCal(text) {
   [].forEach.call($("rdots").children, x => x.classList.remove("beat", "red"));
   liveThr = null; setThreshold(thr());
   if (cal) setMask(cal.loop || 0, cal.bleed || 0);
-  showCal(); if (text) calMsg(text);
+  showCal(); showLat(); if (text) calMsg(text);
 }
 
 // ---------- зв'язок ----------
@@ -298,6 +317,10 @@ function init() {
   $("rbp").onclick = () => setBpm(bpm + 1);
   $("rgo").onclick = go;
   $("rcal").onclick = startCal;
+  // Затримка діє одразу, навіть посеред вправи.
+  $("rlat").oninput = function () { latManual = +this.value; saveLat(); showLat(); if (mode === "run") lat = latManual / 1000; };
+  $("rlatreset").onclick = () => { latManual = null; saveLat(); showLat(); const v = latMs(); if (mode === "run" && v !== null) lat = v / 1000; };
+  showLat();
   $("rsens").value = sens;
   $("rsens").oninput = function () { sens = +this.value; if (cal) { cal.sens = sens; saveCal(); } if (mode !== "cal") { liveThr = null; setThreshold(thr()); drawThr(); } };
   onOnset((t, peak) => {
