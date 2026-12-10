@@ -31,6 +31,7 @@ export function mergeIn(r) {
     S.notes = Math.max(S.notes || 0, r.notes || 0);
     // вправи тренажера нот: S.nex = {"1.1.1": [найкращий рахунок, зірки]}; беремо більше
     const ex = Object.assign({}, r.nex); Object.keys(S.nex || {}).forEach(k => { const a = ex[k] || [0, 0], b = S.nex[k]; ex[k] = [Math.max(a[0], b[0]), Math.max(a[1], b[1])]; }); S.nex = ex;
+    if (!S.nick && r.nick) S.nick = r.nick; // нікнейм для таблиці лідерів
     S.st = mergeStats(r.st, S.st); // статистика: по днях і нотах беремо більше
   }
   save(); notify();

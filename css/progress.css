@@ -13,3 +13,12 @@
 .pbase{stroke:var(--mute);stroke-width:1}
 .pax{fill:var(--mute);font-size:10px}
 .pval{fill:var(--ink);font-size:11px;font-weight:700}
+/* Нікнейм і таблиця лідерів */
+.pnick{display:block;margin-top:14px;font-weight:700}
+.pnick span{display:flex;gap:8px;margin-top:6px}
+.pnick input{flex:1;min-width:0;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit}
+.lb table{width:100%;border-collapse:collapse;font-size:.95em}
+.lb th{text-align:left;color:var(--mute);font-weight:600;padding:6px 4px;border-bottom:1px solid var(--line)}
+.lb td{padding:7px 4px;border-bottom:1px solid var(--line)}
+.lb td:nth-child(n+3),.lb th:nth-child(n+3){text-align:right}
+.lb tr.me td{font-weight:700;color:var(--acc)}
