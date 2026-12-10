@@ -1,6 +1,8 @@
 // Мікрофон і визначення висоти звуку. Спільне джерело для Тюнера й Тренажера.
 //   onPitch(fn)  — fn(f) кожні 90 мс; f у Гц, або -1, якщо тихо
-//   onStatus(fn) — fn(status, detail): "requesting" | "on" | "off" | "unsupported" | "error"
+//   onStatus(fn) — fn(status, detail): "requesting" | "tap" | "on" | "off" | "unsupported" | "error"
+//                  "tap" — браузер не дав запустити звук без дотику: слухання почнеться
+//                  після першого дотику до екрана (або натискання клавіші)
 //   onLevel(fn)  — fn(rms) кожні 90 мс: гучність сигналу 0…1 (для індикатора й калібрування)
 //   startMic() / stopMic() / toggleMic() / isListening()
 //   Чутливість: тихіше за поріг gate() вважається тишею. Поріг береться з калібрування
@@ -10,7 +12,7 @@ import {mark} from "./state.js";
 
 const pitchListeners = [], statusListeners = [], levelListeners = [];
 const GATE = 0.012, CAL_KEY = "gt1-tcal";
-let ac, an, buf, timer, stream = null;
+let ac, an, buf, timer, stream = null, starting = false;
 
 let tcal = {};    // {gate: поріг із калібрування, noise, sens: −5…5}
 try { tcal = JSON.parse(localStorage.getItem(CAL_KEY)) || {}; } catch (e) {}
@@ -61,19 +63,35 @@ function tick() {
 }
 
 export function stopMic() {
+  starting = false; // якщо дозвіл ще не дали, мікрофон закриється одразу після нього
   if (!stream) return;
   clearInterval(timer); stream.getTracks().forEach(t => t.stop()); stream = null; ac.close();
   status("off");
 }
 
+/** Якщо браузер не дав запустити звук без дотику — чекаємо першого дотику. */
+function needTap() {
+  if (!ac || ac.state === "running") return;
+  status("tap");
+  const go = () => {
+    ["pointerdown", "keydown"].forEach(e => document.removeEventListener(e, go, true));
+    if (ac) ac.resume().then(() => { if (stream) status("on"); });
+  };
+  ["pointerdown", "keydown"].forEach(e => document.addEventListener(e, go, true));
+}
+
 export function startMic() {
+  if (stream || starting) return;
+  starting = true;
   status("requesting");
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { status("unsupported"); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { starting = false; status("unsupported"); return; }
   navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}}).then(s => {
-    stream = s; ac = new (window.AudioContext || window.webkitAudioContext)(); an = ac.createAnalyser(); an.fftSize = 2048; buf = new Float32Array(an.fftSize);
+    if (!starting) { s.getTracks().forEach(t => t.stop()); return; } // встигли вимкнути
+    starting = false; stream = s; ac = new (window.AudioContext || window.webkitAudioContext)(); an = ac.createAnalyser(); an.fftSize = 2048; buf = new Float32Array(an.fftSize);
     ac.resume(); ac.createMediaStreamSource(s).connect(an); timer = setInterval(tick, 90);
     status("on"); mark();
-  }).catch(e => status("error", (e && e.name) || "помилка"));
+    setTimeout(needTap, 300);
+  }).catch(e => { starting = false; status("error", (e && e.name) || "помилка"); });
 }
 
 export function toggleMic() { if (stream) stopMic(); else startMic(); }

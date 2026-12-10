@@ -1,18 +1,20 @@
 // Розділ «Тюнер». Слухає спільний мікрофон із core/pitch.js.
 // Калібрування й чутливість змінюють поріг тиші в pitch.js, тож діють і на Тренажер нот.
+// Кнопки вмикання немає: мікрофон вмикається, коли відкрито вкладку «Тюнер», і
+// вимикається, коли з неї йдуть (якщо його вмикав саме тюнер).
 import {$} from "../core/dom.js";
-import {onPitch, onStatus, onLevel, toggleMic, startMic, isListening, gate, getSens, setSens, getCal, calibrate} from "../core/pitch.js";
+import {onPitch, onStatus, onLevel, startMic, stopMic, isListening, gate, getSens, setSens, getCal, calibrate} from "../core/pitch.js";
 
 const STRINGS = [["E2",82.41],["A2",110],["D3",146.83],["G3",196],["B3",246.94],["E4",329.63]];
 
 const html = `
 <div class="card">
 <div class="big" id="note">—</div>
-<p class="center msg" id="hz">Натисніть «Увімкнути» та вдарте по відкритій струні</p>
+<p class="center msg" id="hz">Вдарте по відкритій струні</p>
 <div class="meter"><i></i><div class="needle" id="needle"></div></div>
 <p class="center" id="hint" style="min-height:24px;margin:0"></p>
 <div class="strings" id="strs"></div>
-<p class="center"><button class="btn" id="micBtn">Увімкнути мікрофон</button></p>
+<p class="center" id="micRetry" hidden><button class="btn" id="micBtn">Спробувати ще раз</button></p>
 </div>
 <div class="card">
 <h3 class="th">Чутливість мікрофона</h3>
@@ -25,13 +27,14 @@ const html = `
 
 const STATUS_TEXT = {
   requesting: () => "Запитую доступ до мікрофона…",
+  tap: () => "Торкніться екрана, щоб тюнер почав слухати",
   unsupported: () => "Цей екран не має доступу до мікрофона. Відкрийте сторінку напряму в браузері Chrome.",
   on: () => "Слухаю… вдарте по струні",
   error: name => "Мікрофон недоступний (" + name + "). Дозвольте його в налаштуваннях браузера або відкрийте сторінку напряму в Chrome.",
 };
 
 const CAL_SECS = 2;
-let strs, calLevels = null, calTimer = 0;
+let strs, calLevels = null, calTimer = 0, own = false, shown = false;
 
 // Індикатор: від −70 до 0 дБ. Риска — поріг: тихіші звуки тюнер ігнорує.
 function db(v) { return 20 * Math.log10(Math.max(v, 1e-4)); }
@@ -83,15 +86,16 @@ function init() {
   STRINGS.forEach(s => { const e = document.createElement("span"); e.textContent = s[0].replace(/\d/, ""); strs.appendChild(e); });
   onPitch(show);
   onStatus((st, detail) => {
-    if (st === "on") $("micBtn").textContent = "Вимкнути";
+    $("micRetry").hidden = st !== "error" && st !== "unsupported";
     if (st === "off") {
-      $("micBtn").textContent = "Увімкнути мікрофон"; $("tlvl").style.width = "0";
+      $("tlvl").style.width = "0"; $("note").textContent = "—"; $("hint").textContent = "";
+      $("hz").textContent = "Вдарте по відкритій струні";
       if (calLevels) { clearTimeout(calTimer); calLevels = null; $("tcal").disabled = false; showCal(); }
       return;
     }
     $("hz").textContent = STATUS_TEXT[st](detail);
   });
-  $("micBtn").onclick = toggleMic;
+  $("micBtn").onclick = () => { own = true; startMic(); };
   onLevel(v => { $("tlvl").style.width = pos(v) + "%"; if (calLevels) calLevels.push(v); });
   $("tsens").value = getSens();
   $("tsens").oninput = function () { setSens(+this.value); drawGate(); };
@@ -99,4 +103,9 @@ function init() {
   showCal();
 }
 
-export default {id: "tuner", title: "Тюнер", html, init};
+/** Вкладку відкрили: вмикаємо мікрофон (якщо його ще не вмикав тренажер). */
+function onShow() { shown = true; if (!isListening()) { own = true; startMic(); } }
+/** Вкладку закрили: вимикаємо мікрофон, якщо його вмикав тюнер. */
+function onHide() { shown = false; if (own) { own = false; stopMic(); } }
+
+export default {id: "tuner", title: "Тюнер", html, init, onShow, onHide};

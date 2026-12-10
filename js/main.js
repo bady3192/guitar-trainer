@@ -9,7 +9,7 @@ import trainer from "./modules/trainer.js";
 import theory from "./modules/theory.js";
 import progress from "./modules/progress.js";
 
-// Кожен модуль: {id, title, html, init(), onShow?()}
+// Кожен модуль: {id, title, html, init(), onShow?(), onHide?()}
 const MODULES = [tuner, metronome, chords, trainer, theory, progress];
 
 const app = $("app");
@@ -22,6 +22,7 @@ MODULES.forEach((m, i) => {
 });
 initTabs(MODULES);
 MODULES.forEach(m => m.init && m.init());
+if (MODULES[0].onShow) MODULES[0].onShow(); // перша вкладка відкрита одразу
 initWakeLock(); // екран не гасне, поки застосунок відкритий
 
 // Хмарна синхронізація вантажиться окремо: якщо Firebase недоступний
