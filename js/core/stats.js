@@ -5,6 +5,7 @@
 //     rok/rbad — удари в ритмі (влучання «добре» і краще / промахи); rms/rn — сума |відхилення| мс і кількість
 //   S.st.n["Фа♯"] = [ok, bad] — по назві ноти
 import {S, today, save} from "./state.js";
+import {LEVELS, SCALES} from "../data/trainer.js";
 
 let saveT = 0;
 function day() {
@@ -48,7 +49,10 @@ export function mergeStats(a, b) {
  *  Зірки — сума найкращих зірок; точність — % правильних нот за весь час. */
 export function rating() {
   let score = 0, stars = 0;
-  Object.keys(S.nex || {}).forEach(k => { score += S.nex[k][0] || 0; stars += S.nex[k][1] || 0; });
+  // лише вправи й гами, які є зараз (старі результати прибраних глав не рахуються)
+  const live = new Set(SCALES.map(x => "s." + x.name));
+  LEVELS.forEach((lv, l) => lv.chapters.forEach((ch, c) => ch.ex.forEach((x, e) => live.add((l + 1) + "." + (c + 1) + "." + (e + 1)))));
+  Object.keys(S.nex || {}).forEach(k => { if (live.has(k)) { score += S.nex[k][0] || 0; stars += S.nex[k][1] || 0; } });
   let ok = 0, bad = 0;
   Object.values((S.st && S.st.d) || {}).forEach(d => { ok += d.ok || 0; bad += d.bad || 0; });
   return {score: Math.round(score / 100), stars, acc: ok + bad ? Math.round(100 * ok / (ok + bad)) : 0};
