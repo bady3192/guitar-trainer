@@ -3,7 +3,7 @@
 //   startOnsets() → Promise; onOnset(fn) — fn(t, peak); onLevel(fn) — fn(peak)
 //   onStatus(fn)  — fn(status, detail): "requesting" | "on" | "off" | "silent" | "unsupported" | "error"
 //                   "silent" — мікрофон дозволено, але звук із нього не надходить
-//   setThreshold(v), stopOnsets(), isOn(), ctx()
+//   setThreshold(v), setMask(loop, bleed), noteClick(t), stopOnsets(), isOn(), ctx()
 //
 // Чому окремо від core/pitch.js: тут потрібні точний час ударів (AudioWorklet) і один
 // годинник із клацаннями. Мікрофон «сирий», як у тюнері: ехоподавлення на телефонах
@@ -24,6 +24,10 @@ function status(s, detail) { statusListeners.forEach(fn => fn(s, detail)); }
 export function resumeAudio() { if (ac && ac.state !== "running") ac.resume().catch(() => {}); }
 
 export function setThreshold(v) { if (node) node.port.postMessage({thr: v}); }
+/** Як клацання з динаміка чути в мікрофоні: через loop с, з піком bleed (0 — не чути). */
+export function setMask(loop, bleed) { if (node) node.port.postMessage({mask: {loop, bleed}}); }
+/** Повідомити детектору, що о t (час AudioContext) пролунає клацання. */
+export function noteClick(t) { if (node) node.port.postMessage({click: t}); }
 
 export function stopOnsets() {
   if (!stream) return;
