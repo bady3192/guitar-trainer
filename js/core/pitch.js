@@ -4,15 +4,18 @@
 //                  "tap" — браузер не дав запустити звук без дотику: слухання почнеться
 //                  після першого дотику до екрана (або натискання клавіші)
 //   onLevel(fn)  — fn(rms) кожні 90 мс: гучність сигналу 0…1 (для індикатора й калібрування)
+//   onSpectrum(fn) — fn(db, sampleRate, fftSize, rms) кожні 90 мс: спектр у дБ (16384 точки, для
+//                  перевірки акорду в core/chroma.js); рахується, лише коли є підписники
 //   startMic() / stopMic() / toggleMic() / isListening()
 //   Чутливість: тихіше за поріг gate() вважається тишею. Поріг береться з калібрування
 //   шуму (calibrate) і повзунка чутливості (setSens); зберігається в localStorage
 //   "gt1-tcal" окремо від прогресу, бо мікрофон і шум у кожного пристрою свої.
 import {mark} from "./state.js";
 
-const pitchListeners = [], statusListeners = [], levelListeners = [];
+const pitchListeners = [], statusListeners = [], levelListeners = [], specListeners = [];
+export const SPEC_FFT = 16384;
 const GATE = 0.012, CAL_KEY = "gt1-tcal";
-let ac, an, buf, timer, stream = null, starting = false;
+let ac, an, an2, spec, buf, timer, stream = null, starting = false;
 
 let tcal = {};    // {gate: поріг із калібрування, noise, sens: −5…5}
 try { tcal = JSON.parse(localStorage.getItem(CAL_KEY)) || {}; } catch (e) {}
@@ -30,6 +33,7 @@ export function calibrate(noise) {
 
 export function onPitch(fn) { pitchListeners.push(fn); }
 export function onLevel(fn) { levelListeners.push(fn); }
+export function onSpectrum(fn) { specListeners.push(fn); }
 export function onStatus(fn) { statusListeners.push(fn); }
 export function isListening() { return !!stream; }
 function status(s, detail) { statusListeners.forEach(fn => fn(s, detail)); }
@@ -60,6 +64,7 @@ function tick() {
   levelListeners.forEach(fn => fn(lv));
   const f = lv < gate() ? -1 : detect(buf, ac.sampleRate, 0);
   pitchListeners.forEach(fn => fn(f));
+  if (specListeners.length) { an2.getFloatFrequencyData(spec); specListeners.forEach(fn => fn(spec, ac.sampleRate, SPEC_FFT, lv)); }
 }
 
 export function stopMic() {
@@ -88,7 +93,9 @@ export function startMic() {
   navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}}).then(s => {
     if (!starting) { s.getTracks().forEach(t => t.stop()); return; } // встигли вимкнути
     starting = false; stream = s; ac = new (window.AudioContext || window.webkitAudioContext)(); an = ac.createAnalyser(); an.fftSize = 2048; buf = new Float32Array(an.fftSize);
-    ac.resume(); ac.createMediaStreamSource(s).connect(an); timer = setInterval(tick, 90);
+    // другий аналізатор — довге вікно (~0,35 с) для спектра акорду, без згладжування
+    an2 = ac.createAnalyser(); an2.fftSize = SPEC_FFT; an2.smoothingTimeConstant = 0; spec = new Float32Array(SPEC_FFT / 2);
+    ac.resume(); const src = ac.createMediaStreamSource(s); src.connect(an); src.connect(an2); timer = setInterval(tick, 90);
     status("on"); mark();
     setTimeout(needTap, 300);
   }).catch(e => { starting = false; status("error", (e && e.name) || "помилка"); });

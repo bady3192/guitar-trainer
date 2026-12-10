@@ -33,7 +33,13 @@ export function mergeIn(r) {
     // вправи тренажера нот: S.nex = {"1.1.1": [найкращий рахунок, зірки]}; беремо більше
     const ex = Object.assign({}, r.nex); Object.keys(S.nex || {}).forEach(k => { const a = ex[k] || [0, 0], b = S.nex[k]; ex[k] = [Math.max(a[0], b[0]), Math.max(a[1], b[1])]; }); S.nex = ex;
     if (!S.nick && r.nick) S.nick = r.nick; // нікнейм для таблиці лідерів
-    S.st = mergeStats(r.st, S.st); // статистика: по днях і нотах беремо більше
+    S.st = mergeStats(r.st, S.st);
+    // тренажер акордів: S.cp = {"Am": {rs, rb, n, a, b, t}, "p:C-pop": {...}} — повторення й найкраще беремо більше, останню точність — новішу
+    const cp = Object.assign({}, r.cp); Object.keys(S.cp || {}).forEach(k => {
+      const a = cp[k], b = S.cp[k]; if (!a) { cp[k] = b; return; }
+      const nw = (b.t || 0) >= (a.t || 0) ? b : a;
+      cp[k] = {rs: Math.max(a.rs || 0, b.rs || 0), rb: Math.max(a.rb || 0, b.rb || 0), n: Math.max(a.n || 0, b.n || 0), b: Math.max(a.b || 0, b.b || 0), a: nw.a, t: nw.t};
+    }); S.cp = cp; // статистика: по днях і нотах беремо більше
   }
   save(); notify();
 }
