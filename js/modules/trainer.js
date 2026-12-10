@@ -1,12 +1,16 @@
-// Розділ «Тренажер»: ноти, гами, пентатоніка. Дані — у js/data/trainer.js.
+// Розділ «Тренажер» із двома підрозділами: «Ноти» (ноти, гами, пентатоніка; дані —
+// у js/data/trainer.js) і «Ритм» (окремий файл js/modules/rhythm.js).
 // Залежність: бере висоту звуку зі спільного мікрофона core/pitch.js
 // (того самого, що й Тюнер), і за потреби сам його вмикає.
 import {$} from "../core/dom.js";
 import {S, mark} from "../core/state.js";
-import {onPitch, startMic, isListening} from "../core/pitch.js";
+import {onPitch, startMic, stopMic, isListening} from "../core/pitch.js";
+import rhythm from "./rhythm.js";
 import {NOTES, SCALES, PENTATONICS, NOTE_NAMES, STRING_NAMES} from "../data/trainer.js";
 
 const html = `
+<div class="tsw" role="tablist" aria-label="Підрозділ тренажера"><button role="tab" id="tswN" aria-selected="true">Тренажер нот</button><button role="tab" id="tswR" aria-selected="false">Тренажер ритму</button></div>
+<div id="tNotes">
 <div id="sub" style="display:flex;gap:6px;margin-bottom:10px"></div>
 <select id="sel" class="sel" aria-label="Вибір гами" style="display:none"></select>
 <div class="card center">
@@ -15,7 +19,9 @@ const html = `
 <div id="nhint" style="min-height:24px;margin:0"></div>
 <p><button class="btn" id="nstart">Старт</button> <button class="btn ghost" id="nskip">Інша нота</button> <button class="btn ghost" id="nh">Підказка</button></p>
 </div>
-<p class="msg">Гітарні ноти записують на октаву вище, ніж вони звучать. У гамах і пентатоніці грайте ноти по порядку, зліва направо.</p>`;
+<p class="msg">Гітарні ноти записують на октаву вище, ніж вони звучать. У гамах і пентатоніці грайте ноти по порядку, зліва направо.</p>
+</div>
+<div id="tRhythm" hidden>${rhythm.html}</div>`;
 
 const MODES = [["n", "Ноти"], ["s", "Гами"], ["p", "Пентатоніка"]];
 // mode: "n" ноти, "s" гами, "p" пентатоніка; seq — поточні ноти; idx — яку грати; non — чи слухаємо
@@ -93,7 +99,17 @@ function fillSelect() {
   if (L) L.forEach((x, i) => { const o = document.createElement("option"); o.value = i; o.textContent = x[0]; e.appendChild(o); });
 }
 
+/** Перемикач «Ноти» / «Ритм». Те, що сховали, зупиняємо, щоб мікрофони не заважали одне одному. */
+function showPart(r) {
+  $("tNotes").hidden = r; $("tRhythm").hidden = !r;
+  $("tswN").setAttribute("aria-selected", !r); $("tswR").setAttribute("aria-selected", r);
+  if (r) { if (non) $("nstart").click(); stopMic(); } else rhythm.stop();
+}
+
 function init() {
+  $("tswN").onclick = () => showPart(false);
+  $("tswR").onclick = () => showPart(true);
+  rhythm.init();
   const sub = $("sub");
   MODES.forEach(m => {
     const b = document.createElement("button");
