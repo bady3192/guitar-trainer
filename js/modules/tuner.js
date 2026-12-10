@@ -5,10 +5,31 @@
 import {$} from "../core/dom.js";
 import {onPitch, onStatus, onLevel, startMic, stopMic, isListening, gate, getSens, setSens, getCal, calibrate} from "../core/pitch.js";
 
-const STRINGS = [["E2",82.41],["A2",110],["D3",146.83],["G3",196],["B3",246.94],["E4",329.63]];
+// Стрій шестиструнної гітари: MIDI-ноти від 6-ї (товстої) до 1-ї струни.
+const TUNINGS = [
+  ["Стандартний (E A D G B E)", [40, 45, 50, 55, 59, 64]],
+  ["Drop D (D A D G B E)", [38, 45, 50, 55, 59, 64]],
+  ["Півтону нижче (E♭ A♭ D♭ G♭ B♭ E♭)", [39, 44, 49, 54, 58, 63], 1],
+  ["На тон нижче (D G C F A D)", [38, 43, 48, 53, 57, 62]],
+  ["Drop C (C G C F A D)", [36, 43, 48, 53, 57, 62]],
+  ["Open G (D G D G B D)", [38, 43, 50, 55, 59, 62]],
+  ["Open D (D A D F♯ A D)", [38, 45, 50, 54, 57, 62]],
+  ["Open E (E B E G♯ B E)", [40, 47, 52, 56, 59, 64]],
+  ["DADGAD (D A D G A D)", [38, 45, 50, 55, 57, 62]],
+];
+const SHARP = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"], FLAT = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
+const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+// Вибір зберігається на цьому пристрої
+const SAVE = "gt1-tune";
+let tun = 0, chrom = false;
+try { const s = JSON.parse(localStorage.getItem(SAVE) || "{}"); if (TUNINGS[s.t]) tun = s.t; chrom = !!s.c; } catch (e) { /* немає збереження */ }
+function saveTune() { try { localStorage.setItem(SAVE, JSON.stringify({t: tun, c: chrom})); } catch (e) { /* приватний режим */ } }
+function nm(m) { return (TUNINGS[tun][2] ? FLAT : SHARP)[((m % 12) + 12) % 12]; }
 
 const html = `
 <div class="card">
+<select id="ttune" class="sel" aria-label="Стрій гітари"></select>
+<label class="tchk"><input type="checkbox" id="tchrom"> Хроматичний режим (усі 12 нот, не лише струни)</label>
 <div class="big" id="note">—</div>
 <p class="center msg" id="hz">Вдарте по відкритій струні</p>
 <div class="meter"><i></i><div class="needle" id="needle"></div></div>
@@ -23,7 +44,7 @@ const html = `
 <label class="tsens">Чутливість <input type="range" id="tsens" min="-5" max="5" step="1" aria-label="Чутливість мікрофона"></label>
 <p><button class="btn ghost" id="tcal">Калібрувати</button></p>
 </div>
-<p class="msg">Стандартний стрій, від товстої струни до тонкої: E A D G B E. Налаштовуйте в тихому місці.</p>`;
+<p class="msg">Оберіть стрій шестиструнної гітари: струни підписано від товстої (6-ї) до тонкої (1-ї). У хроматичному режимі тюнер показує найближчу з усіх 12 нот з октавою, тож ним можна строїти будь-який стрій чи перевіряти окремі ноти. Налаштовуйте в тихому місці.</p>`;
 
 const STATUS_TEXT = {
   requesting: () => "Запитую доступ до мікрофона…",
@@ -69,21 +90,39 @@ function finishCal() {
 }
 
 function show(f) {
-  if (f < 60 || f > 400 || !isFinite(f)) return;
-  let best = 0, bc = 1e9;
-  STRINGS.forEach((s, i) => { const c = 1200 * Math.log(f / s[1]) / Math.LN2; if (Math.abs(c) < Math.abs(bc)) { bc = c; best = i; } });
+  if (!isFinite(f) || f < (chrom ? 50 : 55) || f > (chrom ? 1200 : 450)) return;
+  let best = -1, bc = 1e9, label;
+  const x = 69 + 12 * Math.log(f / 440) / Math.LN2;
+  if (chrom) { // найближча нота з 12, з октавою
+    const m = Math.round(x); bc = (x - m) * 100; label = nm(m) + (Math.floor(m / 12) - 1);
+    TUNINGS[tun][1].forEach((s, i) => { if (s === m) best = i; });
+  } else {
+    TUNINGS[tun][1].forEach((s, i) => { const c = (x - s) * 100; if (Math.abs(c) < Math.abs(bc)) { bc = c; best = i; } });
+    label = nm(TUNINGS[tun][1][best]);
+  }
   const cents = Math.max(-50, Math.min(50, bc));
-  $("note").textContent = STRINGS[best][0].replace(/\d/, "");
+  $("note").textContent = label;
   $("hz").textContent = f.toFixed(1) + " Гц";
   const nd = $("needle"); nd.style.left = (50 + cents) + "%";
   const ok = Math.abs(bc) < 5; nd.style.background = ok ? "var(--ok)" : "var(--bad)";
-  $("hint").textContent = ok ? "Чисто ✓" : (bc < 0 ? "Низько — підтягніть струну" : "Високо — послабте струну");
+  $("hint").textContent = ok ? "Чисто ✓" : (bc < 0 ? "Низько — підтягніть струну" : "Високо — послабте струну") + (chrom ? " (" + (bc > 0 ? "+" : "") + Math.round(bc) + " центів)" : "");
   [].forEach.call(strs.children, (e, i) => e.classList.toggle("hit", i === best));
+}
+
+/** Кнопки струн для вибраного строю: назва й частота. */
+function drawStrings() {
+  strs.innerHTML = "";
+  TUNINGS[tun][1].forEach((m, i) => { const e = document.createElement("span"); e.innerHTML = nm(m) + "<small>" + (6 - i) + "</small>"; e.title = (6 - i) + "-та струна, " + hz(m).toFixed(1) + " Гц"; strs.appendChild(e); });
 }
 
 function init() {
   strs = $("strs");
-  STRINGS.forEach(s => { const e = document.createElement("span"); e.textContent = s[0].replace(/\d/, ""); strs.appendChild(e); });
+  const sel = $("ttune");
+  TUNINGS.forEach((t, i) => { const o = document.createElement("option"); o.value = i; o.textContent = t[0]; sel.appendChild(o); });
+  sel.value = tun; $("tchrom").checked = chrom;
+  sel.onchange = function () { tun = +this.value; saveTune(); drawStrings(); };
+  $("tchrom").onchange = function () { chrom = this.checked; saveTune(); $("note").textContent = "—"; $("hint").textContent = ""; };
+  drawStrings();
   onPitch(show);
   onStatus((st, detail) => {
     $("micRetry").hidden = st !== "error" && st !== "unsupported";

@@ -11,18 +11,20 @@ import progress from "./modules/progress.js";
 
 // Кожен модуль: {id, title, html, init(), onShow?(), onHide?()}
 const MODULES = [tuner, metronome, chords, trainer, theory, progress];
+// Вкладка, яка відкривається при запуску
+const START = metronome;
 
 const app = $("app");
 MODULES.forEach((m, i) => {
   const s = document.createElement("section");
   s.id = m.id;
-  if (i === 0) s.className = "on";
+  if (m === START) s.className = "on";
   s.innerHTML = m.html;
   app.appendChild(s);
 });
-initTabs(MODULES);
+initTabs(MODULES, START.id);
 MODULES.forEach(m => m.init && m.init());
-if (MODULES[0].onShow) MODULES[0].onShow(); // перша вкладка відкрита одразу
+if (START.onShow) START.onShow(); // стартова вкладка відкрита одразу
 initWakeLock(); // екран не гасне, поки застосунок відкритий
 
 // Хмарна синхронізація вантажиться окремо: якщо Firebase недоступний
