@@ -1,0 +1,39 @@
+// Спільний стан прогресу (localStorage "gt1") і події його зміни.
+// Модулі читають і змінюють S, а потім викликають mark() або save().
+const KEY = "gt1";
+const blank = () => ({chords: {}, quiz: {}, days: {}});
+
+export let S = blank();
+try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) {}
+
+let pushHandler = null;      // встановлює модуль синхронізації
+const replacedListeners = []; // модулі, яким треба перемалюватися після заміни стану
+
+export function persist() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+export function save() { S.t = Date.now(); persist(); if (pushHandler) pushHandler(S); }
+export function today() { return new Date().toISOString().slice(0, 10); }
+/** Позначити сьогоднішній день як день занять і зберегти. */
+export function mark() { S.days[today()] = 1; save(); }
+
+/** Синхронізація реєструє тут функцію, яка відправляє стан у хмару. */
+export function setPushHandler(fn) { pushHandler = fn; }
+/** Підписка на повну заміну стану (злиття з хмарою, оновлення з хмари, скидання). */
+export function onStateReplaced(fn) { replacedListeners.push(fn); }
+function notify() { replacedListeners.forEach(fn => fn()); }
+
+/** Після входу: об'єднати хмарний прогрес із локальним. */
+export function mergeIn(r) {
+  if (r) {
+    S.chords = Object.assign({}, r.chords, S.chords);
+    S.quiz = Object.assign({}, r.quiz, S.quiz);
+    S.days = Object.assign({}, r.days, S.days);
+    S.notes = Math.max(S.notes || 0, r.notes || 0);
+  }
+  save(); notify();
+}
+/** Новіша версія прийшла з іншого пристрою. */
+export function applyRemote(r) {
+  if ((r.t || 0) > (S.t || 0)) { S = Object.assign(blank(), r); persist(); notify(); }
+}
+/** Кнопка «Скинути прогрес». */
+export function resetState() { S = blank(); save(); notify(); }
