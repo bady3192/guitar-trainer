@@ -20,12 +20,14 @@
 .rtempo b{font-size:22px}
 .rtempo .btn{min-width:52px}
 .rh{margin:0 0 4px;font-size:17px}
-/* Рівень мікрофона; риска — поріг, вище якого звук вважається ударом */
-.rlevel{position:relative;height:14px;border-radius:7px;background:var(--bg);border:1px solid var(--line);margin:10px 0;overflow:hidden}
-.rlevel i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--ok);transition:width .05s linear}
-.rlevel b{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:var(--bad)}
 .rsens{display:block;font-size:14px;color:var(--mute)}
 .btn:disabled{opacity:.45;cursor:default}
-@media (prefers-reduced-motion:reduce){.rlevel i{transition:none}}
 #tRhythm input[type=range]{width:100%;accent-color:var(--acc)}
 .rscale{display:flex;justify-content:space-between;font-size:11px;color:var(--mute);margin:-4px 0 6px}
+/* Дві сенсорні панелі: ліва й права */
+.rpads{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.rpad{height:150px;border-radius:16px;border:2px solid var(--line);background:var(--bg);color:var(--mute);font-family:inherit;font-weight:700;font-size:28px;cursor:pointer;
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.rpad.on{border-color:var(--acc);background:var(--acc);color:var(--accfg)}
+.rpad.on.perfect{border-color:var(--ok);background:var(--ok)}
+.rpad.on.miss{border-color:var(--bad);background:var(--bad)}

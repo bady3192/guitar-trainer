@@ -99,7 +99,7 @@ function fillSelect() {
   if (L) L.forEach((x, i) => { const o = document.createElement("option"); o.value = i; o.textContent = x[0]; e.appendChild(o); });
 }
 
-/** Перемикач «Ноти» / «Ритм». Те, що сховали, зупиняємо, щоб мікрофони не заважали одне одному. */
+/** Перемикач «Ноти» / «Ритм». Те, що сховали, зупиняємо (мікрофон нот, звук ритму). */
 function showPart(r) {
   $("tNotes").hidden = r; $("tRhythm").hidden = !r;
   $("tswN").setAttribute("aria-selected", !r); $("tswR").setAttribute("aria-selected", r);
