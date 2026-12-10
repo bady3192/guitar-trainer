@@ -6,7 +6,7 @@ import {$} from "../core/dom.js";
 import {S, mark} from "../core/state.js";
 import {onPitch, startMic, stopMic, isListening} from "../core/pitch.js";
 import rhythm from "./rhythm.js";
-import {NOTES, SCALES, PENTATONICS, NOTE_NAMES, STRING_NAMES} from "../data/trainer.js";
+import {NOTES, SCALES, PENTATONICS, NOTE_NAMES, STRING_NAMES, PC_NAMES} from "../data/trainer.js";
 
 const html = `
 <div class="tsw" role="tablist" aria-label="Підрозділ тренажера"><button role="tab" id="tswN" aria-selected="true">Тренажер нот</button><button role="tab" id="tswR" aria-selected="false">Тренажер ритму</button></div>
@@ -19,18 +19,29 @@ const html = `
 <div id="nhint" style="min-height:24px;margin:0"></div>
 <p><button class="btn" id="nstart">Старт</button> <button class="btn ghost" id="nskip">Інша нота</button> <button class="btn ghost" id="nh">Підказка</button></p>
 </div>
-<p class="msg">Гітарні ноти записують на октаву вище, ніж вони звучать. У гамах і пентатоніці грайте ноти по порядку, зліва направо.</p>
+<p class="msg">Гітарні ноти записують на октаву вище, ніж вони звучать. Зелені ноти вже зіграні, жовта — та, яку грати зараз, сірі — наступні. Якщо зіграти не ту ноту, вона стане червоною. У гамах і пентатоніці грайте ноти по порядку, зліва направо.</p>
 </div>
 <div id="tRhythm" hidden>${rhythm.html}</div>`;
 
 const MODES = [["n", "Ноти"], ["s", "Гами"], ["p", "Пентатоніка"]];
 // mode: "n" ноти, "s" гами, "p" пентатоніка; seq — поточні ноти; idx — яку грати; non — чи слухаємо
 let mode = "n", sel = 0, seq = [], idx = 0, hint = false, hold = 0, done = false, non = false;
+// Режим «Ноти»: played — останні зіграні (до 3), cur — яку грати, next — 3 наступні
+const PREV = 3, AHEAD = 3;
+let played = [], cur = null, next = [];
+// Неправильна нота: wm — яку чуємо, wh — скільки кадрів поспіль, bad — до якого часу червоне
+let wm = -1, wh = 0, bad = 0, badT = 0, last = -1;
 
 /** Позиція ноти на нотоносці (0 = нижня лінія Мі). */
 function dn(m) { const i = {0:0,2:1,4:2,5:3,7:4,9:5,11:6}[m % 12]; return (Math.floor(m / 12) - 5) * 7 + i - 2; }
-function geo() { const n = seq.length; return n > 1 ? {x0: 95, dx: Math.min(28, 190 / (n - 1))} : {x0: 170, dx: 0}; }
-function col(k) { return seq.length > 1 ? (k < idx ? "var(--ok)" : k === idx ? "var(--acc)" : "var(--mute)") : (done ? "var(--ok)" : "currentColor"); }
+function geo() {
+  // у «Нотах» поточна нота завжди на тому самому місці (4-та з 7)
+  if (mode === "n") return {x0: 95 + (PREV - played.length) * 28, dx: 28};
+  const n = seq.length; return n > 1 ? {x0: 95, dx: Math.min(28, 190 / (n - 1))} : {x0: 170, dx: 0}; }
+function col(k) {
+  if (k === idx && bad && !done) return "var(--bad)";
+  return seq.length > 1 ? (k < idx ? "var(--ok)" : k === idx ? "var(--acc)" : "var(--mute)") : (done ? "var(--ok)" : "currentColor");
+}
 function led(x, y) { return '<line x1="' + (x - 12) + '" x2="' + (x + 12) + '" y1="' + y + '" y2="' + y + '" stroke="currentColor" opacity=".7"/>'; }
 
 function drawStaff() {
@@ -66,13 +77,47 @@ function showHint() {
 function msg(t) { $("nmsg").textContent = t; }
 function refresh() {
   drawStaff(); showHint();
-  msg(!non ? "Натисніть «Старт»" : seq.length > 1 ? "Грайте ноти по порядку: " + Math.min(idx + 1, seq.length) + " з " + seq.length : "Зіграйте цю ноту");
+  msg(!non ? "Натисніть «Старт»" : mode === "n" ? "Зіграйте жовту ноту" : seq.length > 1 ? "Грайте ноти по порядку: " + Math.min(idx + 1, seq.length) + " з " + seq.length : "Зіграйте цю ноту");
 }
 
+/** Випадкова нота, не така сама, як попередня. */
+function rnd(p) { let it; do { it = NOTES[Math.floor(Math.random() * NOTES.length)]; } while (it === p); return it; }
+/** Режим «Ноти»: зіграні + поточна + наступні в одному рядку. */
+function buildN() { seq = played.concat([cur], next); idx = played.length; }
+/** Наступна нота в режимі «Ноти». ok — чи була поточна зіграна (тоді вона йде в зіграні). */
+function advanceN(ok) {
+  if (ok) { played.push(cur); if (played.length > PREV) played.shift(); }
+  cur = next.shift(); next.push(rnd(next[next.length - 1] || cur));
+  buildN();
+}
+
+function clearBad() { bad = 0; clearTimeout(badT); wm = -1; wh = 0; }
+
 function setSeq() {
-  if (mode === "n") { const p = seq[0]; let it; do { it = NOTES[Math.floor(Math.random() * NOTES.length)]; } while (it === p); seq = [it]; }
-  else seq = (mode === "s" ? SCALES : PENTATONICS)[sel][1];
-  idx = 0; hold = 0; done = false; refresh();
+  clearBad(); last = -1;
+  if (mode === "n") {
+    played = []; cur = rnd(cur); next = [];
+    for (let i = 0; i < AHEAD; i++) next.push(rnd(i ? next[i - 1] : cur));
+    buildN();
+  } else { seq = (mode === "s" ? SCALES : PENTATONICS)[sel][1]; idx = 0; }
+  hold = 0; done = false; refresh();
+}
+
+/** Нота з частоти (звучна MIDI) або -1, якщо звук між нотами. */
+function midiOf(f) { const x = 69 + 12 * Math.log(f / 440) / Math.LN2, m = Math.round(x); return Math.abs(x - m) < 0.35 ? m : -1; }
+
+/** Чи це неправильна нота (3 кадри поспіль та сама чужа нота). */
+function checkWrong(f, target) {
+  const m = midiOf(f);
+  // не та сама нота (у «Нотах» — будь-яка октава; у гамах іншу октаву ігноруємо, бо це часто обертон)
+  // і не попередня нота, яка ще може дзвеніти
+  if (m < 0 || (m - target + 1200) % 12 === 0 || (last >= 0 && (m - last + 1200) % 12 === 0)) { wh = 0; wm = -1; return; }
+  wh = m === wm ? wh + 1 : 1; wm = m;
+  if (wh < 3) return;
+  const was = bad; bad = 1; clearTimeout(badT);
+  badT = setTimeout(() => { bad = 0; if (!done) refresh(); }, 900);
+  if (!was) { drawStaff(); showHint(); }
+  msg("Не та нота: це " + PC_NAMES[m % 12] + ", а треба " + NOTE_NAMES[target % 12]);
 }
 
 /** Викликається спільним мікрофоном кожні 90 мс. */
@@ -82,9 +127,10 @@ function handlePitch(f) {
   let ok = false;
   cands.forEach(x => { if (Math.abs(1200 * Math.log(f / x) / Math.LN2) < 35) ok = true; });
   hold = ok ? hold + 1 : 0;
+  if (!ok) { checkWrong(f, it[0] - 12); return; }
   if (hold < 3) return;
-  hold = 0; S.notes = (S.notes || 0) + 1; mark();
-  if (seq.length === 1) { done = true; drawStaff(); showHint(); msg("Правильно! ✓"); setTimeout(setSeq, 1100); }
+  hold = 0; clearBad(); last = it[0] - 12; S.notes = (S.notes || 0) + 1; mark();
+  if (mode === "n") { advanceN(true); drawStaff(); showHint(); msg("Правильно! ✓ Грайте наступну"); }
   else { idx++; if (idx >= seq.length) { done = true; drawStaff(); showHint(); msg("Готово! Усе зіграно ✓"); setTimeout(setSeq, 2000); } else refresh(); }
 }
 
@@ -127,7 +173,7 @@ function init() {
       }
     } else { non = false; $("nstart").textContent = "Старт"; refresh(); }
   };
-  $("nskip").onclick = setSeq;
+  $("nskip").onclick = () => { if (mode === "n" && cur) { clearBad(); last = -1; hold = 0; advanceN(false); refresh(); } else setSeq(); };
   $("nh").onclick = () => { hint = !hint; showHint(); };
   onPitch(handlePitch);
   fillSelect(); styleModes(); setSeq();
