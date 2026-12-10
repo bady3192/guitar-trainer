@@ -28,3 +28,4 @@
 .btn:disabled{opacity:.45;cursor:default}
 @media (prefers-reduced-motion:reduce){.rlevel i{transition:none}}
 #tRhythm input[type=range]{width:100%;accent-color:var(--acc)}
+.rscale{display:flex;justify-content:space-between;font-size:11px;color:var(--mute);margin:-4px 0 6px}

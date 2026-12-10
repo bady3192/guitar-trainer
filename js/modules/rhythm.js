@@ -30,7 +30,8 @@ const html = `
 <p class="msg" id="rcalmsg"></p>
 <div class="rlevel" aria-hidden="true"><i id="rlvl"></i><b id="rthr"></b></div>
 <label class="rsens">Чутливість <input type="range" id="rsens" min="-5" max="5" step="1" value="0"></label>
-<label class="rsens">Затримка: <b id="rlatv">—</b> <input type="range" id="rlat" min="0" max="250" step="1" value="0" aria-label="Затримка, мс"></label>
+<label class="rsens">Затримка: <b id="rlatv">—</b> <input type="range" id="rlat" min="-500" max="500" step="1" value="0" aria-label="Затримка, мс"></label>
+<div class="rscale" aria-hidden="true"><span>−500</span><span>0</span><span>+500</span></div>
 <p class="msg" style="margin:0">Якщо удари точно в такт показує як «пізно» — збільште затримку, якщо «рано» — зменште.</p>
 <p><button class="btn ghost" id="rcal">Калібрувати</button> <button class="btn ghost" id="rlatreset">Скинути затримку</button></p>
 </div>
@@ -56,7 +57,7 @@ let calData = null, calTimers = [], want = ""; // want: яка кнопка вм
 
 // Ручна затримка, мс (повзунок). null — беремо виміряну калібруванням.
 // Зберігається на пристрої поруч із калібруванням (не синхронізується).
-const LAT_KEY = "gt1-rlat", LAT_MAX = 250;
+const LAT_KEY = "gt1-rlat", LAT_MAX = 500; // повзунок від −LAT_MAX до +LAT_MAX, нуль посередині
 let latManual = null;
 try { const v = JSON.parse(localStorage.getItem(LAT_KEY)); if (typeof v === "number") latManual = v; } catch (e) {}
 function saveLat() { try { if (latManual === null) localStorage.removeItem(LAT_KEY); else localStorage.setItem(LAT_KEY, JSON.stringify(latManual)); } catch (e) {} }
@@ -64,8 +65,8 @@ function saveLat() { try { if (latManual === null) localStorage.removeItem(LAT_K
 function latMs() { return latManual !== null ? latManual : cal ? cal.lat : null; }
 function showLat() {
   const v = latMs(), r = $("rlat");
-  r.max = Math.max(LAT_MAX, v || 0); r.value = v === null ? 0 : v;
-  $("rlatv").textContent = v === null ? "не виміряна" : v + " мс" + (latManual !== null && cal && latManual !== cal.lat ? " (вручну, виміряно " + cal.lat + ")" : latManual !== null ? " (вручну)" : " (виміряно)");
+  r.value = v === null ? 0 : Math.max(-LAT_MAX, Math.min(LAT_MAX, v));
+  $("rlatv").textContent = v === null ? "не виміряна" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v) + " мс" + (latManual !== null && cal && latManual !== cal.lat ? " (вручну, виміряно " + cal.lat + ")" : latManual !== null ? " (вручну)" : " (виміряно)");
   $("rlatreset").disabled = latManual === null;
 }
 
