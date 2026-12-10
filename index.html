@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Гітарний тренажер</title>
+<meta name="claude:search" content="Тренажер для початківців, які вчаться грати на гітарі. Містить тюнер через мікрофон, метроном, тренажер читання нот на нотоносці з підказками у вигляді табулатури, схеми базових акордів і короткі уроки теорії з тестами; прогрес зберігається в браузері. Схожий на прості застосунки для навчання гри на гітарі.">
+<style>
+:root{--bg:#f1f3ea;--panel:#e2e7d8;--ink:#14302c;--mute:#5d716c;--acc:#9a6a0c;--accfg:#fff;--bad:#c2443a;--ok:#2f7d4f;--line:#c3cdbb;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f2a2e;--panel:#173a3d;--ink:#eef2ea;--mute:#9fb3b0;--acc:#e0aa45;--accfg:#10282a;--bad:#ee7a6e;--ok:#6fcf97;--line:#2a4f52}}
+:root[data-theme="dark"]{--bg:#0f2a2e;--panel:#173a3d;--ink:#eef2ea;--mute:#9fb3b0;--acc:#e0aa45;--accfg:#10282a;--bad:#ee7a6e;--ok:#6fcf97;--line:#2a4f52}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Trebuchet MS","Segoe UI",system-ui,sans-serif;max-width:560px;margin:0 auto;padding:0 16px 90px}
+h1{font:700 26px/1.2 Georgia,"Times New Roman",serif;margin:18px 0 2px}
+.sub{color:var(--mute);margin:0 0 14px;font-size:14px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+nav div{display:flex;width:100%;max-width:560px}
+nav button{flex:1;background:none;border:0;color:var(--mute);padding:12px 2px;font:inherit;font-size:12px;cursor:pointer}
+nav button[aria-selected=true]{color:var(--acc);font-weight:700;box-shadow:inset 0 3px 0 var(--acc)}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+section{display:none}section.on{display:block}
+.card{background:var(--panel);border-radius:14px;padding:16px;margin:12px 0}
+.btn{background:var(--acc);color:var(--accfg);border:0;border-radius:10px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer}
+.btn.ghost{background:none;color:var(--ink);border:1px solid var(--line)}
+.big{font:700 72px/1 Georgia,serif;text-align:center;margin:8px 0}
+.meter{position:relative;height:44px;border-radius:8px;background:var(--bg);border:1px solid var(--line);margin:14px 0}
+.meter i{position:absolute;left:50%;top:0;bottom:0;width:2px;background:var(--mute)}
+.needle{position:absolute;top:4px;bottom:4px;width:6px;margin-left:-3px;border-radius:3px;background:var(--mute);left:50%;transition:left .12s}
+.strings{display:flex;justify-content:space-between;margin-top:10px}
+.strings span{width:15%;text-align:center;padding:6px 0;border-radius:8px;border:1px solid var(--line);font-weight:700}
+.strings span.hit{background:var(--acc);color:var(--accfg)}
+.center{text-align:center}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.dots{display:flex;gap:10px;justify-content:center;margin:14px 0}
+.dots b{width:22px;height:22px;border-radius:50%;border:2px solid var(--mute)}
+.dots b.beat{background:var(--acc);border-color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.chord{background:var(--panel);border-radius:14px;padding:10px;text-align:center}
+.chord svg{width:100%;max-width:130px;height:auto}
+.chord label{display:block;margin-top:6px;font-size:14px;color:var(--mute)}
+.lesson{width:100%;text-align:left;background:var(--panel);color:var(--ink);border:0;border-radius:14px;padding:14px 16px;margin:8px 0;font:inherit;cursor:pointer;display:flex;justify-content:space-between;gap:10px}
+.lesson small{color:var(--mute)}
+.opt{display:block;width:100%;text-align:left;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:11px 14px;margin:8px 0;font:inherit;cursor:pointer}
+.opt.right{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 20%,var(--bg))}
+.opt.wrong{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 20%,var(--bg))}
+.stat{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
+.bar{height:10px;border-radius:5px;background:var(--bg);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--acc)}
+p.msg{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){.needle{transition:none}}
+</style>
+</head>
+<body>
+<h1>Гітарний тренажер</h1>
+<p class="sub">Ладіть, тримайте ритм, вчіть акорди й теорію — по кроку.</p>
+
+<section id="tuner" class="on">
+<div class="card">
+<div class="big" id="note">—</div>
+<p class="center msg" id="hz">Натисніть «Увімкнути» та вдарте по відкритій струні</p>
+<div class="meter"><i></i><div class="needle" id="needle"></div></div>
+<p class="center" id="hint" style="min-height:24px;margin:0"></p>
+<div class="strings" id="strs"></div>
+<p class="center"><button class="btn" id="micBtn">Увімкнути мікрофон</button></p>
+</div>
+<p class="msg">Стандартний стрій, від товстої струни до тонкої: E A D G B E. Налаштовуйте в тихому місці.</p>
+</section>
+
+<section id="metro">
+<div class="card center">
+<div class="big" id="bpmv">80</div>
+<p class="msg" style="margin-top:0">ударів на хвилину</p>
+<input type="range" id="bpm" min="40" max="200" value="80" aria-label="Темп">
+<div class="dots" id="dots"></div>
+<p><button class="btn ghost" id="bm">−</button> <button class="btn ghost" id="bp">+</button></p>
+<p><button class="btn" id="mgo">Старт</button></p>
+</div>
+<p class="msg">Починайте повільно: 60–70 уд/хв. Прискорюйте темп, лише коли акорд звучить чисто.</p>
+</section>
+
+<section id="chords">
+<p class="sub">Читайте знизу вгору: товста струна ліворуч. Кружок — де притиснути, ○ — відкрита струна, × — не грати.</p>
+<div class="grid" id="cgrid"></div>
+</section>
+
+<section id="notes">
+<div class="card center">
+<svg id="staff" viewBox="0 0 300 130" role="img" aria-label="Нотний стан" style="width:100%;max-width:360px"></svg>
+<p id="nmsg" class="msg">Натисніть «Старт» і зіграйте ноту на гітарі</p>
+<div id="nhint" style="min-height:24px;margin:0"></div>
+<p><button class="btn" id="nstart">Старт</button> <button class="btn ghost" id="nskip">Інша нота</button> <button class="btn ghost" id="nh">Підказка</button></p>
+</div>
+<p class="msg">Гітарні ноти звучать на октаву нижче, ніж записані. Грайте на відкритих струнах і в першій позиції, по одній ноті.</p>
+</section>
+
+<section id="theory">
+<div id="tlist"></div>
+<div id="tview" style="display:none"></div>
+</section>
+
+<section id="prog">
+<div class="card" id="pstats"></div>
+<p><button class="btn ghost" id="reset">Скинути прогрес</button></p>
+</section>
+
+<nav><div role="tablist" id="tabs"></div></nav>
+
+<script>
+(function(){
+var TABS=[["tuner","Тюнер"],["metro","Метроном"],["chords","Акорди"],["notes","Ноти"],["theory","Теорія"],["prog","Прогрес"]];
+var S={chords:{},quiz:{},days:{}};
+try{var raw=localStorage.getItem("gt1");if(raw)S=Object.assign(S,JSON.parse(raw))}catch(e){}
+function save(){try{localStorage.setItem("gt1",JSON.stringify(S))}catch(e){}}
+function today(){return new Date().toISOString().slice(0,10)}
+function mark(){S.days[today()]=1;save()}
+function $(id){return document.getElementById(id)}
+
+/* tabs */
+var tb=$("tabs");
+TABS.forEach(function(t,i){var b=document.createElement("button");b.textContent=t[1];b.setAttribute("role","tab");b.setAttribute("aria-selected",i==0);b.onclick=function(){
+document.querySelectorAll("section").forEach(function(s){s.classList.toggle("on",s.id==t[0])});
+[].forEach.call(tb.children,function(x){x.setAttribute("aria-selected",x==b)});if(t[0]=="prog")renderProg();window.scrollTo(0,0)};tb.appendChild(b)});
+
+/* tuner */
+var STR=[["E2",82.41],["A2",110],["D3",146.83],["G3",196],["B3",246.94],["E4",329.63]];
+var strs=$("strs");STR.forEach(function(s){var e=document.createElement("span");e.textContent=s[0].replace(/\d/,"");strs.appendChild(e)});
+var ac,an,buf,timer,stream;
+function detect(b,sr){var n=b.length,rms=0,i,j;for(i=0;i<n;i++)rms+=b[i]*b[i];if(Math.sqrt(rms/n)<0.012)return -1;
+var r1=0,r2=n-1,th=0.2;for(i=0;i<n/2;i++)if(Math.abs(b[i])<th){r1=i;break}for(i=1;i<n/2;i++)if(Math.abs(b[n-i])<th){r2=n-i;break}
+b=b.slice(r1,r2);n=b.length;var c=new Array(n).fill(0);for(i=0;i<n;i++)for(j=0;j<n-i;j++)c[i]+=b[j]*b[j+i];
+var d=0;while(c[d]>c[d+1])d++;var mv=-1,mp=-1;for(i=d;i<n;i++)if(c[i]>mv){mv=c[i];mp=i}
+var T=mp,x1=c[T-1],x2=c[T],x3=c[T+1],a=(x1+x3-2*x2)/2,bb=(x3-x1)/2;if(a)T=T-bb/(2*a);return sr/T}
+function tick(){an.getFloatTimeDomainData(buf);var f=detect(buf,ac.sampleRate);if(window.onPitch)window.onPitch(f);if(f<60||f>400||!isFinite(f))return;
+var best=0,bc=1e9;STR.forEach(function(s,i){var c=1200*Math.log(f/s[1])/Math.LN2;if(Math.abs(c)<Math.abs(bc)){bc=c;best=i}});
+var cents=Math.max(-50,Math.min(50,bc));$("note").textContent=STR[best][0].replace(/\d/,"");$("hz").textContent=f.toFixed(1)+" Гц";
+var nd=$("needle");nd.style.left=(50+cents)+"%";var ok=Math.abs(bc)<5;nd.style.background=ok?"var(--ok)":"var(--bad)";
+$("hint").textContent=ok?"Чисто ✓":(bc<0?"Низько — підтягніть струну":"Високо — послабте струну");
+[].forEach.call(strs.children,function(e,i){e.classList.toggle("hit",i==best)});}
+$("micBtn").onclick=function(){
+if(stream){clearInterval(timer);stream.getTracks().forEach(function(t){t.stop()});stream=null;ac.close();$("micBtn").textContent="Увімкнути мікрофон";return}
+$("hz").textContent="Запитую доступ до мікрофона…";
+if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$("hz").textContent="Цей екран не має доступу до мікрофона. Відкрийте сторінку напряму в браузері Chrome.";return}
+navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}).then(function(s){
+stream=s;ac=new (window.AudioContext||window.webkitAudioContext)();an=ac.createAnalyser();an.fftSize=2048;buf=new Float32Array(an.fftSize);
+ac.resume();ac.createMediaStreamSource(s).connect(an);timer=setInterval(tick,90);$("micBtn").textContent="Вимкнути";$("hz").textContent="Слухаю… вдарте по струні";mark()
+}).catch(function(e){$("hz").textContent="Мікрофон недоступний ("+(e&&e.name||"помилка")+"). Дозвольте його в налаштуваннях браузера або відкрийте сторінку напряму в Chrome."})};
+
+/* metronome */
+var bpm=80,run=false,mac,beat=0,nextT=0,mt;
+var dots=$("dots");for(var k=0;k<4;k++)dots.appendChild(document.createElement("b"));
+function setBpm(v){bpm=Math.max(40,Math.min(200,v));$("bpm").value=bpm;$("bpmv").textContent=bpm}
+$("bpm").oninput=function(){setBpm(+this.value)};$("bm").onclick=function(){setBpm(bpm-1)};$("bp").onclick=function(){setBpm(bpm+1)};
+function click(t,acc){var o=mac.createOscillator(),g=mac.createGain();o.frequency.value=acc?1500:1000;g.gain.setValueAtTime(0.5,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.05);o.connect(g);g.connect(mac.destination);o.start(t);o.stop(t+0.06)}
+function sched(){while(nextT<mac.currentTime+0.15){var b=beat%4;click(nextT,b==0);(function(b,d){setTimeout(function(){[].forEach.call(dots.children,function(x,i){x.classList.toggle("beat",i==b)})},Math.max(0,d*1000))})(b,nextT-mac.currentTime);nextT+=60/bpm;beat++}}
+$("mgo").onclick=function(){if(run){run=false;clearInterval(mt);mac.close();$("mgo").textContent="Старт";[].forEach.call(dots.children,function(x){x.classList.remove("beat")});return}
+mac=new (window.AudioContext||window.webkitAudioContext)();run=true;beat=0;nextT=mac.currentTime+0.05;mt=setInterval(sched,25);$("mgo").textContent="Стоп";mark()};
+
+/* chords: frets for strings 6..1 (-1 muted, 0 open) */
+var CH=[["Em",[0,2,2,0,0,0]],["Am",[-1,0,2,2,1,0]],["E",[0,2,2,1,0,0]],["A",[-1,0,2,2,2,0]],["D",[-1,-1,0,2,3,2]],["C",[-1,3,2,0,1,0]],["G",[3,2,0,0,0,3]],["Dm",[-1,-1,0,2,3,1]]];
+function svg(f){var s='<svg viewBox="0 0 120 130" role="img" aria-label="Схема акорда">',i;
+s+='<rect x="15" y="26" width="90" height="4" fill="currentColor"/>';
+for(i=0;i<6;i++)s+='<line x1="'+(15+i*18)+'" y1="28" x2="'+(15+i*18)+'" y2="124" stroke="currentColor" stroke-width="1.5" opacity=".7"/>';
+for(i=1;i<=4;i++)s+='<line x1="15" y1="'+(28+i*24)+'" x2="105" y2="'+(28+i*24)+'" stroke="currentColor" opacity=".5"/>';
+f.forEach(function(v,i){var x=15+i*18;if(v==-1)s+='<text x="'+x+'" y="18" font-size="14" text-anchor="middle" fill="currentColor">×</text>';
+else if(v==0)s+='<circle cx="'+x+'" cy="14" r="5" fill="none" stroke="currentColor" stroke-width="1.5"/>';
+else s+='<circle cx="'+x+'" cy="'+(28+(v-0.5)*24)+'" r="8" fill="var(--acc)"/>'});
+return s+'</svg>'}
+var cg=$("cgrid");CH.forEach(function(c){var d=document.createElement("div");d.className="chord";d.innerHTML='<b style="font:700 22px Georgia,serif">'+c[0]+'</b>'+svg(c[1])+'<label><input type="checkbox"'+(S.chords[c[0]]?" checked":"")+'> вивчив</label>';
+d.querySelector("input").onchange=function(){S.chords[c[0]]=this.checked;mark()};cg.appendChild(d)});
+
+/* note reading: [name, staff step from E4, written midi, where to play] */
+var NT=[["Ре",-1,62,"4-та струна, відкрита"],["Мі",0,64,"4-та струна, 2-й лад"],["Фа",1,65,"4-та струна, 3-й лад"],["Соль",2,67,"3-тя струна, відкрита"],["Ля",3,69,"3-тя струна, 2-й лад"],["Сі",4,71,"2-га струна, відкрита"],["До",5,72,"2-га струна, 1-й лад"],["Ре",6,74,"2-га струна, 3-й лад"],["Мі",7,76,"1-ша струна, відкрита"],["Фа",8,77,"1-ша струна, 1-й лад"],["Соль",9,79,"1-ша струна, 3-й лад"]];
+var cur=3,hint=false,hold=0,done=false,non=false;
+function drawStaff(col){var n=NT[cur],y=80-n[1]*5,s='',i,st='style="fill:'+col+';stroke:'+col+'"';
+for(i=0;i<5;i++)s+='<line x1="10" x2="290" y1="'+(40+i*10)+'" y2="'+(40+i*10)+'" stroke="currentColor" opacity=".7"/>';
+s+='<text x="14" y="82" font-size="62" fill="currentColor" font-family="Noto Music,Segoe UI Symbol,serif">𝄞</text>';
+s+='<ellipse cx="170" cy="'+y+'" rx="7.5" ry="5" '+st+' transform="rotate(-18 170 '+y+')"/>';
+s+=n[1]>=4?'<line x1="163" x2="163" y1="'+y+'" y2="'+(y+30)+'" stroke-width="1.8" '+st+'/>':'<line x1="177" x2="177" y1="'+y+'" y2="'+(y-30)+'" stroke-width="1.8" '+st+'/>';
+$("staff").innerHTML=s}
+var TB=[[4,0],[4,2],[4,3],[3,0],[3,2],[2,0],[2,1],[2,3],[1,0],[1,1],[1,3]];
+function showHint(){var h=$("nhint");if(!hint){h.innerHTML="";return}
+var t=TB[cur],y=10+(t[0]-1)*14,i,s='<svg viewBox="0 0 300 90" role="img" aria-label="Табулатура" style="width:100%;max-width:360px">';
+for(i=0;i<6;i++)s+='<line x1="40" x2="290" y1="'+(10+i*14)+'" y2="'+(10+i*14)+'" stroke="currentColor" opacity=".7"/>';
+s+='<g font-size="15" font-weight="700" fill="currentColor"><text x="12" y="34">T</text><text x="12" y="52">A</text><text x="12" y="70">B</text></g>';
+s+='<rect x="158" y="'+(y-8)+'" width="24" height="16" style="fill:var(--panel)"/><text x="170" y="'+(y+6)+'" text-anchor="middle" font-size="16" font-weight="700" style="fill:var(--acc)">'+t[1]+'</text></svg>';
+h.innerHTML=s+'<div class="msg">'+NT[cur][0]+' — '+NT[cur][3]+'</div>'}
+function nextNote(){var p=cur;while(cur==p)cur=Math.floor(Math.random()*NT.length);hold=0;done=false;drawStaff("currentColor");$("nmsg").textContent=non?"Зіграйте цю ноту":"Натисніть «Старт»";showHint()}
+window.onPitch=function(f){if(!non||done||!(f>0))return;var t=440*Math.pow(2,(NT[cur][2]-81)/12),ok=false;
+[t,t*2,t/2].forEach(function(x){if(Math.abs(1200*Math.log(f/x)/Math.LN2)<35)ok=true});
+hold=ok?hold+1:0;if(hold>=3){done=true;S.notes=(S.notes||0)+1;mark();drawStaff("var(--ok)");$("nmsg").textContent="Правильно! ✓";setTimeout(nextNote,1100)}};
+$("nstart").onclick=function(){if(!non){non=true;$("nstart").textContent="Стоп";$("nmsg").textContent="Зіграйте цю ноту";if(!stream){$("micBtn").onclick();setTimeout(function(){if(!stream&&non)$("nmsg").textContent="Мікрофон недоступний — перевірте дозвіл у браузері"},1500)}}else{non=false;$("nstart").textContent="Старт";$("nmsg").textContent="Натисніть «Старт»"}};
+$("nskip").onclick=nextNote;$("nh").onclick=function(){hint=!hint;showHint()};
+drawStaff("currentColor");
+
+/* theory */
+var L=[
+["Струни гітари","Шість струн, від найтовщої до найтоншої: Мі, Ля, Ре, Соль, Сі, Мі (E A D G B E). Нижня Мі та верхня Мі однакові за назвою, але звучать на дві октави одна від одної. Запам’ятати допоможе фраза «Мама Любить Розмови, Сидячи Біля Мене»?",
+ {q:"Яка струна четверта, якщо рахувати від найтовщої?",o:["Ре (D)","Соль (G)","Ля (A)"],a:0}],
+["Ноти й лади","Нот сім: До, Ре, Мі, Фа, Соль, Ля, Сі. Кожен лад на грифі піднімає звук на півтон. Між Мі та Фа і між Сі та До півтон лише один, між рештою нот — два (тон).",
+ {q:"Скільки ладів між нотами Ре і Мі?",o:["Один","Два","Три"],a:1}],
+["Тон і півтон","Півтон — це один лад. Тон — це два лади. З цих «цеглинок» складаються всі гами та інтервали.",
+ {q:"Скільки півтонів в одному тоні?",o:["Два","Один","Чотири"],a:0}],
+["Мажорна гама","Мажорна гама будується за формулою: тон, тон, півтон, тон, тон, тон, півтон. Від До вона звучить без жодних дієзів і бемолів: До Ре Мі Фа Соль Ля Сі До.",
+ {q:"Яка формула мажорної гами?",o:["Т–Т–П–Т–Т–Т–П","Т–П–Т–Т–П–Т–Т","П–Т–Т–П–Т–Т–Т"],a:0}],
+["Із чого складається акорд","Найпростіший акорд — тризвук: три ноти через одну. Наприклад, До мажор: До, Мі, Соль. Мажорний звучить світло, мінорний — сумніше, бо в ньому нижча середня нота.",
+ {q:"Який акорд складається з нот До, Мі, Соль?",o:["До мажор","Ре мінор","Соль мажор"],a:0}]];
+var tl=$("tlist"),tv=$("tview");
+function renderList(){tl.innerHTML="";L.forEach(function(l,i){var b=document.createElement("button");b.className="lesson";b.innerHTML="<span><b>"+(i+1)+". "+l[0]+"</b></span><small>"+(S.quiz[i]?"✓ пройдено":"відкрити")+"</small>";b.onclick=function(){openLesson(i)};tl.appendChild(b)});tv.style.display="none";tl.style.display="block"}
+function openLesson(i){var l=L[i],q=l[2];tl.style.display="none";tv.style.display="block";
+tv.innerHTML='<button class="btn ghost" id="back">← Назад</button><div class="card"><h2 style="font:700 21px Georgia,serif;margin:0 0 8px">'+l[0]+'</h2><p>'+l[1]+'</p></div><div class="card"><b>'+q.q+'</b><div id="opts"></div><p class="msg" id="fb"></p></div>';
+$("back").onclick=renderList;var oc=$("opts");q.o.forEach(function(t,j){var b=document.createElement("button");b.className="opt";b.textContent=t;b.onclick=function(){
+if(j==q.a){b.classList.add("right");$("fb").textContent="Правильно!";S.quiz[i]=1;mark()}else{b.classList.add("wrong");$("fb").textContent="Ще раз: перечитайте урок вище."}};oc.appendChild(b)})}
+renderList();
+
+/* progress */
+function renderProg(){var c=Object.keys(S.chords).filter(function(k){return S.chords[k]}).length,q=Object.keys(S.quiz).length,d=Object.keys(S.days).length,streak=0,dt=new Date();
+while(S.days[dt.toISOString().slice(0,10)]){streak++;dt.setDate(dt.getDate()-1)}
+function row(n,v,t){return '<div class="stat"><span>'+n+'</span><b>'+v+'</b></div><div class="bar"><i style="width:'+(t?v/t*100:0)+'%"></i></div>'}
+$("pstats").innerHTML='<div class="stat"><span>Нот зіграно</span><b>'+(S.notes||0)+'</b></div><div class="stat"><span>Днів занять</span><b>'+d+'</b></div><div class="stat"><span>Поспіль зараз</span><b>'+streak+'</b></div>'+
+row("Акорди вивчено",c+" / "+CH.length,0).replace('width:0%','width:'+(c/CH.length*100)+'%')+row("Уроки теорії",q+" / "+L.length,0).replace('width:0%','width:'+(q/L.length*100)+'%')}
+$("reset").onclick=function(){S={chords:{},quiz:{},days:{}};save();document.querySelectorAll("#cgrid input").forEach(function(i){i.checked=false});renderList();renderProg()};
+})();
+</script>
+</body>
+</html>
