@@ -445,14 +445,17 @@ function leavePractice(back) {
   render();
   if (back && p.back) p.back();
 }
-/** Відкрити вправу з уроку: p = {title, notes: [ступені] | scale: "назва гами", key: ключ прогресу, back()}.
+/** Відкрити вправу з уроку: p = {title, notes: [ступені] | scale: "назва гами" | penta: "назва пентатоніки", key: ключ прогресу, back()}.
  *  Ноти — випадкові з цього набору (30 нот), гама — звичайна гама з «Гам». */
 export function practice(p) {
   if (pract) leavePractice(false);
   showPart(false);
   if (non) { non = false; $("nstart").textContent = "Старт"; }
   pract = p; hint = false;
-  if (p.scale) {
+  if (p.penta) {
+    mode = "p"; sel = Math.max(0, PENTATONICS.findIndex(x => x[0] === p.penta));
+    fillSelect(); styleModes(); setSeq(); practHead(); $("nhead").hidden = false;
+  } else if (p.scale) {
     mode = "s"; sel = Math.max(0, SCALES.findIndex(x => x.name === p.scale));
     fillSelect(); styleModes(); setSeq(); practHead(); $("nhead").hidden = false;
   } else {

@@ -1,8 +1,12 @@
 // Схема акорда в SVG. Спільна для «Акордів» і «Теорії».
 // f — лади для струн 6..1 (-1 — не грати, 0 — відкрита); fing — номери пальців (необов'язково).
-export function chordSvg(f, fing) {
+// Якщо акорд виходить за 4-й лад, схема починається з його найнижчого ладу (номер ліворуч).
+export function chordSvg(f0, fing) {
+  const pos = f0.filter(v => v > 0), lo = pos.length ? Math.min(...pos) : 1, off = Math.max(...f0) > 4 ? lo - 1 : 0;
+  const f = f0.map(v => v > 0 ? v - off : v);
   let s = '<svg viewBox="0 0 120 130" role="img" aria-label="Схема акорда">', i;
-  s += '<rect x="15" y="26" width="90" height="4" fill="currentColor"/>';
+  s += off ? '<line x1="15" y1="28" x2="105" y2="28" stroke="currentColor" opacity=".7"/><text x="8" y="44" font-size="12" text-anchor="middle" fill="currentColor">' + lo + '</text>'
+           : '<rect x="15" y="26" width="90" height="4" fill="currentColor"/>';
   for (i = 0; i < 6; i++) s += '<line x1="' + (15 + i * 18) + '" y1="28" x2="' + (15 + i * 18) + '" y2="124" stroke="currentColor" stroke-width="1.5" opacity=".7"/>';
   for (i = 1; i <= 4; i++) s += '<line x1="15" y1="' + (28 + i * 24) + '" x2="105" y2="' + (28 + i * 24) + '" stroke="currentColor" opacity=".5"/>';
   // баре: 1-й палець на одному ладу на кількох струнах — малюємо однією смугою
