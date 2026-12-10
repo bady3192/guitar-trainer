@@ -3,3 +3,12 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 .dots{display:flex;gap:10px;justify-content:center;margin:14px 0}
 .dots b{width:22px;height:22px;border-radius:50%;border:2px solid var(--mute)}
 .dots b.beat{background:var(--acc);border-color:var(--acc)}
+/* Маятник */
+.pend{display:block;width:120px;height:150px;margin:0 auto 4px}
+.pend-body{fill:none;stroke:var(--line);stroke-width:3;stroke-linejoin:round}
+.pend-arm{stroke:var(--ink);stroke-width:3;stroke-linecap:round}
+.pend-bob{fill:var(--acc)}
+.pend-pivot{fill:var(--ink)}
+#parm{transform-box:view-box;transform-origin:60px 128px}
+#parm.rest{transition:transform .4s ease-out}
+@media (prefers-reduced-motion:reduce){#parm.rest{transition:none}}
