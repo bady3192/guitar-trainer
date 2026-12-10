@@ -6,3 +6,12 @@
 .strings span{width:15%;text-align:center;padding:6px 0;border-radius:8px;border:1px solid var(--line);font-weight:700}
 .strings span.hit{background:var(--acc);color:var(--accfg)}
 @media (prefers-reduced-motion:reduce){.needle{transition:none}}
+/* Чутливість: рівень мікрофона й поріг тиші */
+.th{margin:0 0 4px;font-size:17px}
+.tlevel{position:relative;height:14px;border-radius:7px;background:var(--bg);border:1px solid var(--line);margin:10px 0;overflow:hidden}
+.tlevel i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--ok);transition:width .09s linear}
+.tlevel b{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:var(--bad)}
+.tsens{display:block;font-size:14px;color:var(--mute)}
+.tsens input{width:100%;accent-color:var(--acc)}
+#tuner .btn:disabled{opacity:.45;cursor:default}
+@media (prefers-reduced-motion:reduce){.tlevel i{transition:none}}

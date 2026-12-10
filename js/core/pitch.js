@@ -1,22 +1,43 @@
 // Мікрофон і визначення висоти звуку. Спільне джерело для Тюнера й Тренажера.
 //   onPitch(fn)  — fn(f) кожні 90 мс; f у Гц, або -1, якщо тихо
 //   onStatus(fn) — fn(status, detail): "requesting" | "on" | "off" | "unsupported" | "error"
+//   onLevel(fn)  — fn(rms) кожні 90 мс: гучність сигналу 0…1 (для індикатора й калібрування)
 //   startMic() / stopMic() / toggleMic() / isListening()
+//   Чутливість: тихіше за поріг gate() вважається тишею. Поріг береться з калібрування
+//   шуму (calibrate) і повзунка чутливості (setSens); зберігається в localStorage
+//   "gt1-tcal" окремо від прогресу, бо мікрофон і шум у кожного пристрою свої.
 import {mark} from "./state.js";
 
-const pitchListeners = [], statusListeners = [];
+const pitchListeners = [], statusListeners = [], levelListeners = [];
+const GATE = 0.012, CAL_KEY = "gt1-tcal";
 let ac, an, buf, timer, stream = null;
 
+let tcal = {};    // {gate: поріг із калібрування, noise, sens: −5…5}
+try { tcal = JSON.parse(localStorage.getItem(CAL_KEY)) || {}; } catch (e) {}
+function saveCal() { try { localStorage.setItem(CAL_KEY, JSON.stringify(tcal)); } catch (e) {} }
+
+/** Поточний поріг тиші з урахуванням чутливості (вища чутливість — нижчий поріг). */
+export function gate() { return (tcal.gate || GATE) * Math.pow(2, -(tcal.sens || 0) / 2.5); }
+export function getSens() { return tcal.sens || 0; }
+export function getCal() { return tcal; }
+export function setSens(v) { tcal.sens = v; saveCal(); }
+/** Калібрування: noise — типова гучність тиші (RMS). Поріг ставимо втричі вище, але в розумних межах. */
+export function calibrate(noise) {
+  tcal.noise = noise; tcal.gate = Math.max(0.003, Math.min(0.08, noise * 3)); tcal.sens = 0; tcal.t = Date.now(); saveCal();
+}
+
 export function onPitch(fn) { pitchListeners.push(fn); }
+export function onLevel(fn) { levelListeners.push(fn); }
 export function onStatus(fn) { statusListeners.push(fn); }
 export function isListening() { return !!stream; }
 function status(s, detail) { statusListeners.forEach(fn => fn(s, detail)); }
 
-/** Автокореляційний алгоритм: повертає частоту в Гц або -1 для тиші. */
-export function detect(b, sr) {
-  let n = b.length, rms = 0, i, j;
-  for (i = 0; i < n; i++) rms += b[i] * b[i];
-  if (Math.sqrt(rms / n) < 0.012) return -1;
+export function rms(b) { let s = 0; for (let i = 0; i < b.length; i++) s += b[i] * b[i]; return Math.sqrt(s / b.length); }
+
+/** Автокореляційний алгоритм: повертає частоту в Гц або -1 для тиші (тихіше за поріг g). */
+export function detect(b, sr, g = GATE) {
+  let n = b.length, i, j;
+  if (rms(b) < g) return -1;
   let r1 = 0, r2 = n - 1; const th = 0.2;
   for (i = 0; i < n / 2; i++) if (Math.abs(b[i]) < th) { r1 = i; break; }
   for (i = 1; i < n / 2; i++) if (Math.abs(b[n - i]) < th) { r2 = n - i; break; }
@@ -33,7 +54,9 @@ export function detect(b, sr) {
 
 function tick() {
   an.getFloatTimeDomainData(buf);
-  const f = detect(buf, ac.sampleRate);
+  const lv = rms(buf);
+  levelListeners.forEach(fn => fn(lv));
+  const f = lv < gate() ? -1 : detect(buf, ac.sampleRate, 0);
   pitchListeners.forEach(fn => fn(f));
 }
 
