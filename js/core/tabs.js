@@ -1,15 +1,15 @@
 // Нижня панель вкладок. Будує кнопки зі списку модулів.
 import {$} from "./dom.js";
 
-export function initTabs(modules) {
+export function initTabs(modules, startId) {
   const tb = $("tabs");
-  let cur = modules[0];
+  let cur = modules.find(m => m.id === startId) || modules[0];
   modules.forEach((m, i) => {
     const b = document.createElement("button");
     b.textContent = m.title;
     b.setAttribute("role", "tab");
     b.dataset.id = m.id;
-    b.setAttribute("aria-selected", i === 0);
+    b.setAttribute("aria-selected", m === cur);
     b.onclick = () => {
       document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === m.id));
       [].forEach.call(tb.children, x => x.setAttribute("aria-selected", x === b));

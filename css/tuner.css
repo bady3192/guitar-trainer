@@ -15,3 +15,6 @@
 .tsens input{width:100%;accent-color:var(--acc)}
 #tuner .btn:disabled{opacity:.45;cursor:default}
 @media (prefers-reduced-motion:reduce){.tlevel i{transition:none}}
+.strings span small{display:block;font-size:11px;font-weight:400;opacity:.7}
+.tchk{display:flex;align-items:center;gap:8px;margin:8px 0 4px;font-size:15px}
+.tchk input{width:20px;height:20px}
