@@ -5,10 +5,11 @@
 //                   "silent" — мікрофон дозволено, але звук із нього не надходить
 //   setThreshold(v), stopOnsets(), isOn(), ctx()
 //
-// Чому окремо від core/pitch.js: для висоти звуку ехоподавлення вимкнене, а тут
-// воно потрібне: клацання з динаміка не повинні зараховуватися як оплески.
-// Шумозаглушення й автопідсилення вимкнені, бо вони «з'їдають» короткі удари
-// й змінюють гучність, від якої залежить поріг.
+// Чому окремо від core/pitch.js: тут потрібні точний час ударів (AudioWorklet) і один
+// годинник із клацаннями. Мікрофон «сирий», як у тюнері: ехоподавлення на телефонах
+// вмикає голосовий режим, який глушить короткі різкі звуки (оплески майже не чути),
+// а шумозаглушення й автопідсилення теж «з'їдають» удари й змінюють гучність.
+// Клацання з динаміка відсіює калібрування: поріг ставиться вище за їхній рівень.
 const onsetListeners = [], levelListeners = [], statusListeners = [];
 let ac = null, node = null, stream = null;
 
@@ -43,7 +44,7 @@ export function startOnsets() {
   // Спершу мікрофон, потім AudioContext (як у core/pitch.js): якщо створити контекст
   // раніше, Safari на iPhone може віддавати з мікрофона тишу через різну частоту дискретизації.
   // Поки мікрофон увімкнений, браузер дозволяє звук і без нового натискання.
-  return navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: false, autoGainControl: false}})
+  return navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}})
     .then(s => {
       stream = s;
       ac = new AC({latencyHint: "interactive"});

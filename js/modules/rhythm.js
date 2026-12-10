@@ -43,7 +43,9 @@ const STATUS_TEXT = {
 
 const CAL_KEY = "gt1-rcal";
 let cal = null;            // збережене калібрування або null
+const CAL_V = 2;           // версія калібрування; старі (з іншим режимом мікрофона) не підходять
 try { cal = JSON.parse(localStorage.getItem(CAL_KEY)); } catch (e) {}
+if (cal && cal.v !== CAL_V) cal = null;
 
 let bpm = BPM.start, sens = cal && cal.sens || 0;
 // mode: "" — нічого, "run" — вправа, "cal" — калібрування
@@ -199,7 +201,7 @@ function calStep2() {
 
 function calStep3() {
   const d = calData;
-  // Найгучніше, що мікрофон чув від клацань (якщо ехоподавлення не впоралося).
+  // Найгучніше, що мікрофон чув від клацань (з динаміка, якщо не в навушниках).
   d.bleed = d.levels.length ? Math.max.apply(null, d.levels) : 0; d.step = 3;
   setThreshold(Math.max(d.noise * 3, d.bleed * 1.2, 0.01));
   const ac = ctx(), dt = 60 / CAL.clapBpm, t0 = ac.currentTime + 1;
@@ -225,7 +227,7 @@ function calFinish() {
     noise: d.noise, bleed: d.bleed, clap,
     // Поріг — посередині (у децибелах) між шумом і оплеском.
     thr: hi > lo ? Math.sqrt(lo * hi) : lo,
-    lat: ms(median(offs)), sens: 0, t: Date.now(),
+    lat: ms(median(offs)), sens: 0, t: Date.now(), v: CAL_V,
     warn: hi > lo ? "" : "Оплески ледь гучніші за шум або клацання з динаміка — краще в навушниках або в тихішому місці.",
   };
   sens = 0; $("rsens").value = 0; saveCal();
