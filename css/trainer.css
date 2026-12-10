@@ -4,3 +4,9 @@
 .tsw{display:flex;background:var(--panel);border-radius:12px;padding:4px;margin-bottom:12px}
 .tsw button{flex:1;background:none;border:0;border-radius:9px;padding:10px 4px;font:inherit;font-weight:700;color:var(--mute);cursor:pointer}
 .tsw button[aria-selected=true]{background:var(--acc);color:var(--accfg)}
+/* Кнопки рівнів у режимі «Ноти» */
+.nlev{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.nlev button{padding:9px 0;border-radius:9px;border:1px solid var(--line);background:none;color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+.nlev button.ok{color:var(--ok);border-color:var(--ok)}
+.nlev button.on{background:var(--acc);border-color:var(--acc);color:var(--accfg)}
+.nlev button:disabled{opacity:.4;cursor:default}

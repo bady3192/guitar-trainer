@@ -3,32 +3,36 @@
 // Залежність: бере висоту звуку зі спільного мікрофона core/pitch.js
 // (того самого, що й Тюнер), і за потреби сам його вмикає.
 import {$} from "../core/dom.js";
-import {S, mark} from "../core/state.js";
+import {S, mark, onStateReplaced} from "../core/state.js";
 import {onPitch, startMic, stopMic, isListening} from "../core/pitch.js";
 import rhythm from "./rhythm.js";
-import {NOTES, SCALES, PENTATONICS, NOTE_NAMES, STRING_NAMES, PC_NAMES} from "../data/trainer.js";
+import {NOTES, SCALES, PENTATONICS, NOTE_NAMES, STRING_NAMES, PC_NAMES, SECTIONS, LEVEL_LEN, PASS_ERRORS} from "../data/trainer.js";
 
 const html = `
 <div class="tsw" role="tablist" aria-label="Підрозділ тренажера"><button role="tab" id="tswN" aria-selected="true">Тренажер нот</button><button role="tab" id="tswR" aria-selected="false">Тренажер ритму</button></div>
 <div id="tNotes">
 <div id="sub" style="display:flex;gap:6px;margin-bottom:10px"></div>
 <select id="sel" class="sel" aria-label="Вибір гами" style="display:none"></select>
+<div id="nlvbox"><select id="nsec" class="sel" aria-label="Розділ"></select>
+<div id="nlev" class="nlev" role="group" aria-label="Рівень"></div>
+<p id="nlvinfo" class="msg" style="margin:4px 0 10px"></p></div>
 <div class="card center">
 <svg id="staff" viewBox="0 0 300 130" role="img" aria-label="Нотний стан" style="width:100%;max-width:360px"></svg>
 <p id="nmsg" class="msg">Натисніть «Старт» і зіграйте ноту на гітарі</p>
 <div id="nhint" style="min-height:24px;margin:0"></div>
-<p><button class="btn" id="nstart">Старт</button> <button class="btn ghost" id="nskip">Інша нота</button> <button class="btn ghost" id="nh">Підказка</button></p>
+<p><button class="btn" id="nstart">Старт</button> <button class="btn ghost" id="nskip">Спочатку</button> <button class="btn ghost" id="nh">Підказка</button></p>
 </div>
-<p class="msg">Гітарні ноти записують на октаву вище, ніж вони звучать. Зелені ноти вже зіграні, жовта — та, яку грати зараз, сірі — наступні. Якщо зіграти не ту ноту, вона стане червоною. У гамах і пентатоніці грайте ноти по порядку, зліва направо.</p>
+<p class="msg">Гітарні ноти записують на октаву вище, ніж вони звучать. Зелені ноти вже зіграні, жовта — та, яку грати зараз, сірі — наступні. Якщо зіграти не ту ноту, вона стане червоною. Рівень — це 10 нот; його пройдено, якщо помилок не більше двох, і тоді відкривається наступний. У гамах і пентатоніці грайте ноти по порядку, зліва направо.</p>
 </div>
 <div id="tRhythm" hidden>${rhythm.html}</div>`;
 
 const MODES = [["n", "Ноти"], ["s", "Гами"], ["p", "Пентатоніка"]];
 // mode: "n" ноти, "s" гами, "p" пентатоніка; seq — поточні ноти; idx — яку грати; non — чи слухаємо
 let mode = "n", sel = 0, seq = [], idx = 0, hint = false, hold = 0, done = false, non = false;
-// Режим «Ноти»: played — останні зіграні (до 3), cur — яку грати, next — 3 наступні
+// Режим «Ноти» (рівні): sec/lev — розділ і рівень, lvSeq — 10 нот рівня, pos — яку грати,
+// errs — помилки. На екрані до 3 зіграних, поточна і 3 наступні.
 const PREV = 3, AHEAD = 3;
-let played = [], cur = null, next = [];
+let sec = 0, lev = 0, lvSeq = [], pos = 0, errs = 0;
 // Неправильна нота: wm — яку чуємо, wh — скільки кадрів поспіль, bad — до якого часу червоне
 let wm = -1, wh = 0, bad = 0, badT = 0, last = -1;
 
@@ -36,7 +40,7 @@ let wm = -1, wh = 0, bad = 0, badT = 0, last = -1;
 function dn(m) { const i = {0:0,2:1,4:2,5:3,7:4,9:5,11:6}[m % 12]; return (Math.floor(m / 12) - 5) * 7 + i - 2; }
 function geo() {
   // у «Нотах» поточна нота завжди на тому самому місці (4-та з 7)
-  if (mode === "n") return {x0: 95 + (PREV - played.length) * 28, dx: 28};
+  if (mode === "n") return {x0: 95 + (PREV - idx) * 28, dx: 28};
   const n = seq.length; return n > 1 ? {x0: 95, dx: Math.min(28, 190 / (n - 1))} : {x0: 170, dx: 0}; }
 function col(k) {
   if (k === idx && bad && !done) return "var(--bad)";
@@ -77,18 +81,58 @@ function showHint() {
 function msg(t) { $("nmsg").textContent = t; }
 function refresh() {
   drawStaff(); showHint();
-  msg(!non ? "Натисніть «Старт»" : mode === "n" ? "Зіграйте жовту ноту" : seq.length > 1 ? "Грайте ноти по порядку: " + Math.min(idx + 1, seq.length) + " з " + seq.length : "Зіграйте цю ноту");
+  msg(!non ? "Натисніть «Старт»" : mode === "n" ? "Рівень " + (lev + 1) + " · нота " + (pos + 1) + " з " + LEVEL_LEN + " · помилок " + errs : seq.length > 1 ? "Грайте ноти по порядку: " + Math.min(idx + 1, seq.length) + " з " + seq.length : "Зіграйте цю ноту");
 }
 
-/** Випадкова нота, не така сама, як попередня. */
-function rnd(p) { let it; do { it = NOTES[Math.floor(Math.random() * NOTES.length)]; } while (it === p); return it; }
-/** Режим «Ноти»: зіграні + поточна + наступні в одному рядку. */
-function buildN() { seq = played.concat([cur], next); idx = played.length; }
-/** Наступна нота в режимі «Ноти». ok — чи була поточна зіграна (тоді вона йде в зіграні). */
-function advanceN(ok) {
-  if (ok) { played.push(cur); if (played.length > PREV) played.shift(); }
-  cur = next.shift(); next.push(rnd(next[next.length - 1] || cur));
-  buildN();
+/** Скільки рівнів розділу пройдено (S.nlev = {"1": 3, ...}). */
+function passed(i) { return (S.nlev && S.nlev[i + 1]) || 0; }
+/** Рівні, які можна вибрати: пройдені й наступний. */
+function openN(i) { return Math.min(passed(i) + 1, SECTIONS[i][1].length); }
+
+/** 10 випадкових нот рівня, без двох однакових поспіль. */
+function makeLevel() {
+  const set = SECTIONS[sec][1][lev], pool = NOTES.filter(n => set.indexOf(n[0]) >= 0);
+  lvSeq = [];
+  for (let i = 0; i < LEVEL_LEN; i++) { let it; do { it = pool[Math.floor(Math.random() * pool.length)]; } while (it === lvSeq[i - 1]); lvSeq.push(it); }
+  pos = 0; errs = 0;
+}
+/** Вікно на нотоносці: до 3 зіграних, поточна, 3 наступні. */
+function buildN() { const a = Math.max(0, pos - PREV); seq = lvSeq.slice(a, pos + AHEAD + 1); idx = pos - a; }
+
+/** Розділи й кнопки рівнів. */
+function drawLevels() {
+  const e = $("nsec"); e.innerHTML = "";
+  SECTIONS.forEach((x, i) => {
+    const o = document.createElement("option"); o.value = i; o.disabled = !x[1].length;
+    o.textContent = x[0] + (x[1].length ? " (" + passed(i) + "/" + x[1].length + ")" : " — скоро"); e.appendChild(o);
+  });
+  e.value = sec;
+  const b = $("nlev"), L = SECTIONS[sec][1], op = openN(sec); b.innerHTML = "";
+  L.forEach((set, i) => {
+    const x = document.createElement("button");
+    x.textContent = i < passed(sec) ? (i + 1) + "✓" : i + 1;
+    x.className = (i === lev ? "on " : "") + (i < passed(sec) ? "ok" : "");
+    x.disabled = i >= op; x.setAttribute("aria-pressed", i === lev);
+    x.setAttribute("aria-label", "Рівень " + (i + 1) + (i < passed(sec) ? ", пройдено" : i >= op ? ", закрито" : ""));
+    x.onclick = () => { lev = i; setSeq(); };
+    b.appendChild(x);
+  });
+  const set = L[lev] || [];
+  $("nlvinfo").textContent = "Ноти рівня: " + set.map(m => NOTE_NAMES[m % 12]).filter((x, i, a) => a.indexOf(x) === i).join(", ");
+}
+
+/** Кінець рівня: зберегти результат і перейти далі (або повторити). */
+function endLevel() {
+  done = true; buildN(); drawStaff(); showHint();
+  if (errs <= PASS_ERRORS) {
+    S.nlev = S.nlev || {}; S.nlev[sec + 1] = Math.max(passed(sec), lev + 1); mark(); drawLevels();
+    const fin = lev + 1 >= SECTIONS[sec][1].length;
+    msg("Рівень " + (lev + 1) + " пройдено! ✓ Помилок: " + errs + (fin ? ". Розділ завершено!" : ""));
+    setTimeout(() => { if (!fin) lev++; setSeq(); }, 2200);
+  } else {
+    msg("Помилок " + errs + " — треба не більше " + PASS_ERRORS + ". Спробуйте ще раз");
+    setTimeout(setSeq, 2500);
+  }
 }
 
 function clearBad() { bad = 0; clearTimeout(badT); wm = -1; wh = 0; }
@@ -96,9 +140,7 @@ function clearBad() { bad = 0; clearTimeout(badT); wm = -1; wh = 0; }
 function setSeq() {
   clearBad(); last = -1;
   if (mode === "n") {
-    played = []; cur = rnd(cur); next = [];
-    for (let i = 0; i < AHEAD; i++) next.push(rnd(i ? next[i - 1] : cur));
-    buildN();
+    lev = Math.min(lev, openN(sec) - 1); makeLevel(); buildN(); drawLevels();
   } else { seq = (mode === "s" ? SCALES : PENTATONICS)[sel][1]; idx = 0; }
   hold = 0; done = false; refresh();
 }
@@ -116,7 +158,7 @@ function checkWrong(f, target) {
   if (wh < 3) return;
   const was = bad; bad = 1; clearTimeout(badT);
   badT = setTimeout(() => { bad = 0; if (!done) refresh(); }, 900);
-  if (!was) { drawStaff(); showHint(); }
+  if (!was) { if (mode === "n") errs++; drawStaff(); showHint(); }
   msg("Не та нота: це " + PC_NAMES[m % 12] + ", а треба " + NOTE_NAMES[target % 12]);
 }
 
@@ -130,13 +172,13 @@ function handlePitch(f) {
   if (!ok) { checkWrong(f, it[0] - 12); return; }
   if (hold < 3) return;
   hold = 0; clearBad(); last = it[0] - 12; S.notes = (S.notes || 0) + 1; mark();
-  if (mode === "n") { advanceN(true); drawStaff(); showHint(); msg("Правильно! ✓ Грайте наступну"); }
+  if (mode === "n") { pos++; if (pos >= LEVEL_LEN) endLevel(); else { buildN(); refresh(); } }
   else { idx++; if (idx >= seq.length) { done = true; drawStaff(); showHint(); msg("Готово! Усе зіграно ✓"); setTimeout(setSeq, 2000); } else refresh(); }
 }
 
 function styleModes() {
   [].forEach.call($("sub").children, (b, i) => { b.className = MODES[i][0] === mode ? "btn" : "btn ghost"; });
-  $("nskip").textContent = mode === "n" ? "Інша нота" : "Спочатку";
+  $("nlvbox").style.display = mode === "n" ? "" : "none";
 }
 
 function fillSelect() {
@@ -173,7 +215,9 @@ function init() {
       }
     } else { non = false; $("nstart").textContent = "Старт"; refresh(); }
   };
-  $("nskip").onclick = () => { if (mode === "n" && cur) { clearBad(); last = -1; hold = 0; advanceN(false); refresh(); } else setSeq(); };
+  $("nskip").onclick = setSeq;
+  $("nsec").onchange = function () { sec = +this.value; lev = openN(sec) - 1; setSeq(); };
+  onStateReplaced(() => { if (mode === "n" && !non) setSeq(); });
   $("nh").onclick = () => { hint = !hint; showHint(); };
   onPitch(handlePitch);
   fillSelect(); styleModes(); setSeq();
