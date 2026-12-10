@@ -5,7 +5,16 @@ export function chordSvg(f, fing) {
   s += '<rect x="15" y="26" width="90" height="4" fill="currentColor"/>';
   for (i = 0; i < 6; i++) s += '<line x1="' + (15 + i * 18) + '" y1="28" x2="' + (15 + i * 18) + '" y2="124" stroke="currentColor" stroke-width="1.5" opacity=".7"/>';
   for (i = 1; i <= 4; i++) s += '<line x1="15" y1="' + (28 + i * 24) + '" x2="105" y2="' + (28 + i * 24) + '" stroke="currentColor" opacity=".5"/>';
+  // баре: 1-й палець на одному ладу на кількох струнах — малюємо однією смугою
+  const bi = fing ? f.map((v, i) => i).filter(i => fing[i] === 1 && f[i] > 0) : [], bf = bi.length > 1 ? f[bi[0]] : 0;
+  const inBar = i => bf && f[i] === bf && fing[i] === 1;
+  if (bf) {
+    const x1 = 15 + bi[0] * 18, x2 = 15 + bi[bi.length - 1] * 18, y = 28 + (bf - 0.5) * 24;
+    s += '<rect x="' + (x1 - 8) + '" y="' + (y - 8) + '" width="' + (x2 - x1 + 16) + '" height="16" rx="8" fill="var(--acc)"/>';
+    s += '<text x="' + ((x1 + x2) / 2) + '" y="' + (y + 4) + '" font-size="11" font-weight="700" text-anchor="middle" fill="var(--accfg)">1</text>';
+  }
   f.forEach((v, i) => {
+    if (inBar(i)) return;
     const x = 15 + i * 18, y = 28 + (v - 0.5) * 24;
     if (v === -1) s += '<text x="' + x + '" y="18" font-size="14" text-anchor="middle" fill="currentColor">×</text>';
     else if (v === 0) s += '<circle cx="' + x + '" cy="14" r="5" fill="none" stroke="currentColor" stroke-width="1.5"/>';
