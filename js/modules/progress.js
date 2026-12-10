@@ -3,7 +3,7 @@
 import {$} from "../core/dom.js";
 import {S, resetState, onStateReplaced, today, save} from "../core/state.js";
 import {CHORDS} from "../data/chords.js";
-import {LESSONS} from "../data/lessons.js";
+import {theoryCounts} from "./theory.js";
 import {LEVELS, UNLOCK_STARS} from "../data/trainer.js";
 import {cleanNick, rating} from "../core/stats.js";
 
@@ -86,7 +86,7 @@ function rhythmCard() {
 }
 
 function render() {
-  const c = Object.keys(S.chords).filter(k => S.chords[k]).length, q = Object.keys(S.quiz).length, d = Object.keys(S.days).length;
+  const c = Object.keys(S.chords).filter(k => S.chords[k]).length, tc = theoryCounts(), d = Object.keys(S.days).length;
   let streak = 0; const dt = new Date();
   while (S.days[dt.toISOString().slice(0, 10)]) { streak++; dt.setDate(dt.getDate() - 1); }
   $("pnotes").innerHTML = notesCard();
@@ -94,7 +94,7 @@ function render() {
   if (document.activeElement !== $("nick")) $("nick").value = S.nick || "";
   nickMsg();
   $("pstats").innerHTML = '<h3 class="th">Загалом</h3>' + stat("Днів занять", d) + stat("Поспіль зараз", streak) + stat("Нот зіграно", S.notes || 0)
-    + barRow("Акорди вивчено", c, CHORDS.length) + barRow("Уроки теорії", q, LESSONS.length);
+    + barRow("Акорди вивчено", c, CHORDS.length) + barRow("Уроки теорії", tc.done, tc.total);
 }
 
 function nickMsg() {

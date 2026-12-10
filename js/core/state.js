@@ -26,7 +26,8 @@ function notify() { replacedListeners.forEach(fn => fn()); }
 export function mergeIn(r) {
   if (r) {
     S.chords = Object.assign({}, r.chords, S.chords);
-    S.quiz = Object.assign({}, r.quiz, S.quiz);
+    // теорія: тест "t1.2" = 1, вправа уроку "p1.2.3" = зірки; беремо більше
+    const qz = Object.assign({}, r.quiz); Object.keys(S.quiz || {}).forEach(k => { qz[k] = Math.max(+qz[k] || 0, +S.quiz[k] || 0); }); S.quiz = qz;
     S.days = Object.assign({}, r.days, S.days);
     S.notes = Math.max(S.notes || 0, r.notes || 0);
     // вправи тренажера нот: S.nex = {"1.1.1": [найкращий рахунок, зірки]}; беремо більше

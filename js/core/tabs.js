@@ -8,6 +8,7 @@ export function initTabs(modules) {
     const b = document.createElement("button");
     b.textContent = m.title;
     b.setAttribute("role", "tab");
+    b.dataset.id = m.id;
     b.setAttribute("aria-selected", i === 0);
     b.onclick = () => {
       document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === m.id));
@@ -19,4 +20,10 @@ export function initTabs(modules) {
     };
     tb.appendChild(b);
   });
+}
+
+/** Перейти на вкладку за id модуля (наприклад, з уроку «Теорії» в «Тренажер»). */
+export function goTab(id) {
+  const b = document.querySelector('#tabs [data-id="' + id + '"]');
+  if (b) b.click();
 }

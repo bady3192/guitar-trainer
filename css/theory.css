@@ -4,3 +4,27 @@
 .opt{display:block;width:100%;text-align:left;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:11px 14px;margin:8px 0;font:inherit;cursor:pointer}
 .opt.right{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 20%,var(--bg))}
 .opt.wrong{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 20%,var(--bg))}
+/* Розділи й уроки */
+.tsec{width:100%;display:flex;gap:12px;align-items:flex-start;text-align:left;background:var(--panel);color:var(--ink);border:0;border-radius:14px;padding:12px 14px;margin:8px 0;font:inherit;cursor:pointer}
+.tsec.soon{opacity:.6;cursor:default}
+.tnum{flex:0 0 32px;height:32px;border-radius:50%;background:var(--acc);color:var(--accfg);display:flex;align-items:center;justify-content:center;font-weight:700}
+.tsec.soon .tnum{background:var(--line);color:var(--ink)}
+.tbody{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tbody small{color:var(--mute);font-size:13px;line-height:1.35}
+.tprog{font-size:13px;color:var(--mute);margin-top:4px}
+.tsoon{font-size:12px;color:var(--mute);font-style:italic;margin-top:4px}
+.tbar{display:inline-block;vertical-align:middle;width:110px;height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.tbar i{display:block;height:100%;background:var(--ok)}
+.tk{font-size:13px;color:var(--mute)}
+.th2{font:700 21px Georgia,serif;margin:2px 0 8px}
+.th3{font:700 17px Georgia,serif;margin:16px 0 6px}
+.tlist{padding-left:20px;margin:8px 0}.tlist li{margin:4px 0}
+.ttip{border-left:3px solid var(--acc);padding:6px 10px;background:var(--bg);border-radius:0 8px 8px 0;font-size:15px}
+.tchords{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:10px 0}
+.tchords .chord{background:var(--bg)}
+.tfig{margin:10px 0;text-align:center}.tstaff{width:100%;max-width:380px;height:auto}
+.tfig figcaption{font-size:13px;color:var(--mute)}
+.tdrill{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:12px 0}
+.tst{color:var(--acc);letter-spacing:1px}
+.tok{color:var(--ok);font-weight:700}
+.tchords .chord b{display:block}
