@@ -28,6 +28,8 @@ export function mergeIn(r) {
     S.quiz = Object.assign({}, r.quiz, S.quiz);
     S.days = Object.assign({}, r.days, S.days);
     S.notes = Math.max(S.notes || 0, r.notes || 0);
+    // рівні тренажера нот: беремо більший прогрес у кожному розділі
+    const lv = Object.assign({}, r.nlev); Object.keys(S.nlev || {}).forEach(k => { lv[k] = Math.max(lv[k] || 0, S.nlev[k]); }); S.nlev = lv;
   }
   save(); notify();
 }
