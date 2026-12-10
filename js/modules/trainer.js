@@ -7,7 +7,7 @@ import {$} from "../core/dom.js";
 import {S, mark, onStateReplaced} from "../core/state.js";
 import {onPitch, startMic, stopMic, isListening} from "../core/pitch.js";
 import rhythm from "./rhythm.js";
-import {SCALES, PENTATONICS, STRING_NAMES, PC_NAMES, LEVELS, EX_LEN, NEW_SHARE, UNLOCK_STARS} from "../data/trainer.js";
+import {SCALES, SCALE_RANGE, PENTATONICS, STRING_NAMES, PC_NAMES, LEVELS, EX_LEN, NEW_SHARE, UNLOCK_STARS} from "../data/trainer.js";
 
 const html = `
 <div class="tsw" role="tablist" aria-label="Підрозділ тренажера"><button role="tab" id="tswN" aria-selected="true">Тренажер нот</button><button role="tab" id="tswR" aria-selected="false">Тренажер ритму</button></div>
@@ -26,7 +26,7 @@ const html = `
 <p><button class="btn" id="nstart">Старт</button> <button class="btn ghost" id="nskip">Спочатку</button> <button class="btn ghost" id="nh">Підказка</button></p>
 </div>
 </div>
-<p class="msg">Гітарні ноти записують на октаву вище, ніж вони звучать. Зелені ноти вже зіграні, жовта — та, яку грати зараз, сірі — наступні. Якщо зіграти не ту ноту, вона стане червоною. У вправі 100 нот. Рахунок залежить від швидкості (до 100 балів за ноту, найбільше — якщо зіграти за 1,5 с) і помилок (−30 за кожну). Наступна вправа відкривається, коли маєте 3 зірки. Басовий і змішані ключі вводяться клавіатурою піаніно на екрані: натисніть клавішу з назвою ноти. У гамах і пентатоніці грайте ноти по порядку, зліва направо.</p>
+<p class="msg">Гітарні ноти записують на октаву вище, ніж вони звучать. Зелені ноти вже зіграні, жовта — та, яку грати зараз, сірі — наступні. Якщо зіграти не ту ноту, вона стане червоною. У вправі 100 нот. Рахунок залежить від швидкості (до 100 балів за ноту, найбільше — якщо зіграти за 1,5 с) і помилок (−30 за кожну). Наступна вправа відкривається, коли маєте 3 зірки. Басовий і змішані ключі вводяться клавіатурою піаніно на екрані: натисніть клавішу з назвою ноти. Гами (усі 12 мажорних і 12 мінорних, перша позиція) граються від нижньої тоніки вгору до найвищої ноти, униз до найнижчої і назад до тоніки. У пентатоніці грайте ноти по порядку, зліва направо.</p>
 </div>
 <div id="tRhythm" hidden>${rhythm.html}</div>`;
 
@@ -83,14 +83,16 @@ function keySvg(c, k, x0) {
   return s;
 }
 function exData() { return LEVELS[L].chapters[C].ex[E]; }
+/** Рядок нот із вікном (зіграні, поточна, наступні): вправи «Нот» і гами. */
+function running() { return mode === "n" || mode === "s"; }
 /** Скільки зіграних нот видно ліворуч (у змішаних ключах — 2, бо потрібне місце для знаків ключа). */
-function prevN() { return exData().t === "mixclef" ? 2 : PREV; }
+function prevN() { return mode === "n" && exData().t === "mixclef" ? 2 : PREV; }
 function piano() { return mode === "n" && LEVELS[L].chapters[C].input === "piano"; }
 function geo() {
-  if (mode === "n") {
+  if (running()) {
     // поточна нота завжди на тому самому місці (4-та з 7); місце під ключові знаки
     const k = seq.length ? Math.abs(seq[0].k) : 0, base = 66 + k * 8 + 14, pv = prevN();
-    const dx = Math.min(exData().t === "mixclef" ? 40 : 28, (285 - base) / (pv + AHEAD));
+    const dx = Math.min(prevN() < PREV ? 40 : 28, (285 - base) / (pv + AHEAD));
     return {x0: base + (pv - idx) * dx, dx};
   }
   const n = seq.length; return n > 1 ? {x0: 95, dx: Math.min(28, 190 / (n - 1))} : {x0: 170, dx: 0};
@@ -166,7 +168,7 @@ function msg(t) { $("nmsg").textContent = t; }
 function refresh() {
   drawStaff(); showHint();
   if (mode === "n" && piano() && !non) { msg("Натисніть клавішу з назвою жовтої ноти"); return; }
-  msg(!non ? "Натисніть «Старт»" : mode === "n" ? "Нота " + (pos + 1) + " з " + EX_LEN + " · помилок " + errs + " · рахунок " + Math.max(0, score) : seq.length > 1 ? "Грайте ноти по порядку: " + Math.min(idx + 1, seq.length) + " з " + seq.length : "Зіграйте цю ноту");
+  msg(!non ? "Натисніть «Старт»" : running() ? "Нота " + (pos + 1) + " з " + exSeq.length + " · помилок " + errs + " · рахунок " + Math.max(0, score) : seq.length > 1 ? "Грайте ноти по порядку: " + Math.min(idx + 1, seq.length) + " з " + seq.length : "Зіграйте цю ноту");
 }
 
 /* ---------- Вправи: дані, прогрес, відкриття ---------- */
@@ -229,6 +231,20 @@ function makeEx() {
   }
   pos = 0; errs = 0; score = 0; times = []; t0 = performance.now();
 }
+/** Гама: від нижньої тоніки вгору до найвищої ноти позиції, униз до найнижчої і назад до тоніки. */
+function makeScale() {
+  const sc = SCALES[sel], notes = [];
+  for (let st = 20; st < 50; st++) {
+    const it = {s: st, a: alt(st % 7, sc.k), c: "g", k: sc.k, b: 0}, m = wMidi(it);
+    if (m >= SCALE_RANGE[0] && m <= SCALE_RANGE[1]) notes.push(it);
+  }
+  const t = notes.findIndex(x => x.s % 7 === sc.li), top = notes.length - 1, run = [];
+  for (let i = t; i <= top; i++) run.push(notes[i]);
+  for (let i = top - 1; i >= 0; i--) run.push(notes[i]);
+  for (let i = 1; i <= t; i++) run.push(notes[i]);
+  exSeq = run.map(x => Object.assign({}, x));
+  pos = 0; errs = 0; score = 0; times = []; t0 = performance.now();
+}
 /** Вікно на нотоносці: до 3 зіграних, поточна, 3 наступні (у межах однієї тональності). */
 function buildN() {
   const b = exSeq[Math.min(pos, exSeq.length - 1)].b;
@@ -276,19 +292,21 @@ function stopEx() { if (non) { non = false; $("nstart").textContent = "Стар�
 function endEx() {
   done = true; buildN(); drawStaff(); showHint();
   score = Math.max(0, score);
-  const st = starsOf(score), r = rec(L, C, E), avg = times.length ? times.reduce((a, b) => a + b, 0) / times.length : 0;
-  S.nex = S.nex || {}; S.nex[key(L, C, E)] = [Math.max(r[0], score), Math.max(r[1], st)]; mark();
-  const acc = Math.round(100 * EX_LEN / (EX_LEN + errs));
-  msg("Вправу завершено!");
-  const all = exList(L), i = all.findIndex(x => x[0] === C && x[1] === E), nx = all[i + 1], canNext = nx && isOpen(L, nx[0], nx[1]);
+  const n = mode === "n", rk = n ? key(L, C, E) : "s." + SCALES[sel].name;
+  const st = starsOf(score * EX_LEN / exSeq.length), r = (S.nex && S.nex[rk]) || [0, 0], avg = times.length ? times.reduce((a, b) => a + b, 0) / times.length : 0;
+  S.nex = S.nex || {}; S.nex[rk] = [Math.max(r[0], score), Math.max(r[1], st)]; mark();
+  const acc = Math.round(100 * exSeq.length / (exSeq.length + errs));
+  msg(n ? "Вправу завершено!" : "Гаму зіграно!");
+  const all = exList(L), i = all.findIndex(x => x[0] === C && x[1] === E), nx = all[i + 1], canNext = n && nx && isOpen(L, nx[0], nx[1]);
   const res = $("nres"); res.hidden = false;
   res.innerHTML = '<div class="nst big">' + stars(st) + '</div><p>Рахунок: <b>' + score + '</b>' + (score > r[0] && r[0] ? " — новий рекорд!" : "") +
     '<br>Точність ' + acc + '% · помилок ' + errs + ' · у середньому ' + avg.toFixed(1).replace(".", ",") + ' с на ноту</p>' +
-    (st < UNLOCK_STARS ? '<p class="msg">Щоб відкрити наступну вправу, потрібно ' + UNLOCK_STARS + ' зірки.</p>' : "") +
+    (n && st < UNLOCK_STARS ? '<p class="msg">Щоб відкрити наступну вправу, потрібно ' + UNLOCK_STARS + ' зірки.</p>' : "") +
     '<p><button class="btn ghost" id="nagain">Ще раз</button>' + (canNext ? ' <button class="btn" id="nnext">Наступна вправа</button>' : "") + '</p>';
   $("nagain").onclick = () => { res.hidden = true; setSeq(); };
   if (canNext) $("nnext").onclick = () => { res.hidden = true; C = nx[0]; openEx(nx[1]); };
   non = false; $("nstart").textContent = "Старт";
+  if (!n) fillSelect();
 }
 
 function clearBad() { bad = 0; clearTimeout(badT); wm = -1; wh = 0; }
@@ -298,7 +316,8 @@ function setSeq() {
   if (mode === "n") {
     makeEx(); buildN(); $("nres").hidden = true;
     if (piano()) { non = false; $("nstart").textContent = "Старт"; }
-  } else { seq = (mode === "s" ? SCALES : PENTATONICS)[sel][1].map(fromData); idx = 0; }
+  } else if (mode === "s") { makeScale(); buildN(); $("nres").hidden = true; }
+  else { seq = PENTATONICS[sel][1].map(fromData); idx = 0; $("nres").hidden = true; }
   hold = 0; done = false; refresh();
 }
 
@@ -309,7 +328,7 @@ function midiOf(f) { const x = 69 + 12 * Math.log(f / 440) / Math.LN2, m = Math.
 function wrong(pc, it) {
   const was = bad; bad = 1; clearTimeout(badT);
   badT = setTimeout(() => { bad = 0; if (!done) refresh(); }, 900);
-  if (!was || piano()) { if (mode === "n") { errs++; score -= 30; } drawStaff(); showHint(); }
+  if (!was || piano()) { if (running()) { errs++; score -= 30; } drawStaff(); showHint(); }
   msg("Не та нота: це " + PC_NAMES[pc] + ", а треба " + nameOf(it));
 }
 /** Мікрофон: неправильна нота — 3 кадри поспіль та сама чужа нота. */
@@ -324,9 +343,9 @@ function checkWrong(f, it) {
 /** Правильно зіграна поточна нота. */
 function correct(it) {
   hold = 0; clearBad(); last = sMidi(it); S.notes = (S.notes || 0) + 1; mark();
-  if (mode === "n") {
+  if (running()) {
     const now = performance.now(), t = (now - t0) / 1000; t0 = now; times.push(t); score += notePts(t);
-    pos++; if (pos >= EX_LEN) endEx(); else { buildN(); refresh(); }
+    pos++; if (pos >= exSeq.length) endEx(); else { buildN(); refresh(); }
   }
   else { idx++; if (idx >= seq.length) { done = true; drawStaff(); showHint(); msg("Готово! Усе зіграно ✓"); setTimeout(setSeq, 2000); } else refresh(); }
 }
@@ -350,7 +369,11 @@ function styleModes() {
 function fillSelect() {
   const L = mode === "s" ? SCALES : mode === "p" ? PENTATONICS : null, e = $("sel");
   e.style.display = L ? "block" : "none"; e.innerHTML = "";
-  if (L) L.forEach((x, i) => { const o = document.createElement("option"); o.value = i; o.textContent = x[0]; e.appendChild(o); });
+  if (L) L.forEach((x, i) => {
+    const o = document.createElement("option"), r = mode === "s" && S.nex && S.nex["s." + x.name];
+    o.value = i; o.textContent = mode === "s" ? x.name + (r ? "  " + stars(r[1]) : "") : x[0]; e.appendChild(o);
+  });
+  e.value = sel;
 }
 
 /** Перемикач «Ноти» / «Ритм». Те, що сховали, зупиняємо (мікрофон нот, звук ритму). */
@@ -374,7 +397,7 @@ function init() {
   $("sel").onchange = function () { sel = +this.value; setSeq(); };
   $("nstart").onclick = () => {
     if (!non) {
-      if (done && mode === "n") setSeq(); // після завершення «Старт» починає вправу знову
+      if (done && running()) setSeq(); // після завершення «Старт» починає вправу знову
       non = true; t0 = performance.now(); $("nstart").textContent = "Стоп"; refresh();
       if (!isListening()) {
         startMic();
