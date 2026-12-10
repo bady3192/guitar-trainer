@@ -1,0 +1,44 @@
+// Статистика вправ: правильні й неправильні спроби по днях і по нотах, швидкість, ритм.
+// Живе в спільному стані S (синхронізується разом із прогресом):
+//   S.st.d["YYYY-MM-DD"] = {ok, bad, t, tn, rok, rbad, rms, rn}
+//     ok/bad — правильні й неправильні ноти; t/tn — сума секунд і кількість нот із часом;
+//     rok/rbad — удари в ритмі (влучання «добре» і краще / промахи); rms/rn — сума |відхилення| мс і кількість
+//   S.st.n["Фа♯"] = [ok, bad] — по назві ноти
+import {S, today, save} from "./state.js";
+
+let saveT = 0;
+function day() {
+  S.st = S.st || {d: {}, n: {}};
+  const k = today();
+  return S.st.d[k] || (S.st.d[k] = {ok: 0, bad: 0, t: 0, tn: 0, rok: 0, rbad: 0, rms: 0, rn: 0});
+}
+/** Зберегти не частіше ніж раз на 2 с (ритм пише кожен удар). */
+function later() { clearTimeout(saveT); saveT = setTimeout(save, 2000); }
+function byNote(name, i) { const n = S.st.n[name] || (S.st.n[name] = [0, 0]); n[i]++; }
+
+/** Правильно зіграна нота; sec — скільки секунд пішло (або не вказано). */
+export function noteOk(name, sec) {
+  const d = day(); d.ok++;
+  if (sec > 0 && sec < 30) { d.t = Math.round((d.t + sec) * 100) / 100; d.tn++; }
+  byNote(name, 0); later();
+}
+/** Неправильна спроба: треба було зіграти name. */
+export function noteBad(name) { day().bad++; byNote(name, 1); later(); }
+/** Удар у ритмі: off — відхилення в мс або null (промах/пропуск); good — чи в межах оцінки. */
+export function rhythmHit(off, good) {
+  const d = day();
+  if (good) d.rok++; else d.rbad++;
+  if (off !== null) { d.rms += Math.abs(off); d.rn++; }
+  later();
+}
+
+/** Злиття двох копій статистики (вхід через Google): у кожному полі беремо більше. */
+export function mergeStats(a, b) {
+  const out = {d: {}, n: {}};
+  [a, b].forEach(x => {
+    if (!x) return;
+    Object.keys(x.d || {}).forEach(k => { const o = out.d[k] || (out.d[k] = {}); Object.keys(x.d[k]).forEach(f => { o[f] = Math.max(o[f] || 0, x.d[k][f]); }); });
+    Object.keys(x.n || {}).forEach(k => { const o = out.n[k] || (out.n[k] = [0, 0]); o[0] = Math.max(o[0], x.n[k][0]); o[1] = Math.max(o[1], x.n[k][1]); });
+  });
+  return out;
+}

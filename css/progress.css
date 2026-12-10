@@ -1,3 +1,15 @@
 /* Прогрес */
 .stat{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
 .bar{height:10px;border-radius:5px;background:var(--bg);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--acc)}
+/* Точність: великі числа й графік по днях */
+.phero{display:flex;gap:10px;margin:4px 0 8px}
+.phero div{flex:1;background:var(--bg);border-radius:10px;padding:10px 12px}
+.phero b{display:block;font-size:1.7em;line-height:1.1}
+.phero span{font-size:.85em;color:var(--mute)}
+.ptitle{margin:14px 0 4px;font-weight:700}
+.pchart{display:block;width:100%;max-width:400px}
+.pbar{fill:var(--ok)}
+.pgrid{stroke:var(--line);stroke-width:1;stroke-dasharray:2 3}
+.pbase{stroke:var(--mute);stroke-width:1}
+.pax{fill:var(--mute);font-size:10px}
+.pval{fill:var(--ink);font-size:11px;font-weight:700}
