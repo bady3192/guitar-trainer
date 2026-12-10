@@ -42,3 +42,19 @@ export function mergeStats(a, b) {
   });
   return out;
 }
+
+/** Рейтинг для таблиці лідерів. Очки = сума найкращих рахунків у вправах і гамах / 100
+ *  (кожна вправа рахується один раз, тож очки не накрутити повторами; максимум ~100 за вправу).
+ *  Зірки — сума найкращих зірок; точність — % правильних нот за весь час. */
+export function rating() {
+  let score = 0, stars = 0;
+  Object.keys(S.nex || {}).forEach(k => { score += S.nex[k][0] || 0; stars += S.nex[k][1] || 0; });
+  let ok = 0, bad = 0;
+  Object.values((S.st && S.st.d) || {}).forEach(d => { ok += d.ok || 0; bad += d.bad || 0; });
+  return {score: Math.round(score / 100), stars, acc: ok + bad ? Math.round(100 * ok / (ok + bad)) : 0};
+}
+/** Нікнейм: обрізати пробіли, 3–20 символів — літери, цифри, пробіл, _ . - */
+export function cleanNick(t) {
+  const n = String(t || "").replace(/\s+/g, " ").trim();
+  return /^[\p{L}\p{N} _.\-]{3,20}$/u.test(n) ? n : null;
+}

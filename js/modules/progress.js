@@ -1,16 +1,23 @@
 // Розділ «Прогрес»: статистика, кнопка входу (її обслуговує sync/firebase-sync.js) і скидання.
 // Точність і помилки беруться з S.st (див. core/stats.js): записуються з оновлення, де їх додали.
 import {$} from "../core/dom.js";
-import {S, resetState, onStateReplaced, today} from "../core/state.js";
+import {S, resetState, onStateReplaced, today, save} from "../core/state.js";
 import {CHORDS} from "../data/chords.js";
 import {LESSONS} from "../data/lessons.js";
 import {LEVELS, UNLOCK_STARS} from "../data/trainer.js";
+import {cleanNick, rating} from "../core/stats.js";
 
 const html = `
 <div class="card" id="pnotes"></div>
 <div class="card" id="prhythm"></div>
 <div class="card" id="pstats"></div>
-<div class="card"><p id="acc" class="msg" style="margin-top:0">Прогрес зберігається лише на цьому пристрої</p><button class="btn" id="login">Увійти через Google</button></div>
+<div class="card"><p id="acc" class="msg" style="margin-top:0">Прогрес зберігається лише на цьому пристрої</p><button class="btn" id="login">Увійти через Google</button>
+<label class="pnick">Нікнейм для таблиці лідерів <span><input id="nick" maxlength="20" autocomplete="nickname" placeholder="3–20 символів"><button class="btn ghost" id="nicksave">Зберегти</button></span></label>
+<p id="nickmsg" class="msg"></p></div>
+<div class="card"><h3 class="th">Таблиця лідерів</h3>
+<p class="msg">Очки — сума найкращих рахунків у вправах і гамах, поділена на 100: кожна вправа дає до 100 очок і рахується один раз. Показуються лише нікнейм, очки, зірки й точність.</p>
+<div id="lb" class="lb"><p class="msg">Таблиця завантажується, коли є з'єднання з базою.</p></div>
+<p><button class="btn ghost" id="lbrefresh">Оновити</button></p></div>
 <p><button class="btn ghost" id="reset">Скинути прогрес</button></p>`;
 
 function stat(name, value) { return '<div class="stat"><span>' + name + '</span><b>' + value + '</b></div>'; }
@@ -84,12 +91,25 @@ function render() {
   while (S.days[dt.toISOString().slice(0, 10)]) { streak++; dt.setDate(dt.getDate() - 1); }
   $("pnotes").innerHTML = notesCard();
   $("prhythm").innerHTML = rhythmCard();
+  if (document.activeElement !== $("nick")) $("nick").value = S.nick || "";
+  nickMsg();
   $("pstats").innerHTML = '<h3 class="th">Загалом</h3>' + stat("Днів занять", d) + stat("Поспіль зараз", streak) + stat("Нот зіграно", S.notes || 0)
     + barRow("Акорди вивчено", c, CHORDS.length) + barRow("Уроки теорії", q, LESSONS.length);
 }
 
+function nickMsg() {
+  const r = rating();
+  $("nickmsg").textContent = S.nick ? "Ваші очки: " + r.score + " · зірок " + r.stars + " · точність " + r.acc + "%. У таблиці ви з’явитеся, коли ввійдете через Google." : "Задайте нікнейм, щоб потрапити в таблицю лідерів (потрібен вхід через Google).";
+}
+
 function init() {
   $("reset").onclick = resetState;
+  $("nicksave").onclick = () => {
+    const raw = $("nick").value, n = cleanNick(raw);
+    if (raw.trim() === "") { S.nick = ""; save(); nickMsg(); $("nickmsg").textContent = "Нікнейм прибрано: вас не буде в таблиці лідерів."; return; }
+    if (!n) { $("nickmsg").textContent = "Нікнейм: 3–20 символів — літери, цифри, пробіл, _ . -"; return; }
+    S.nick = n; $("nick").value = n; save(); nickMsg();
+  };
   onStateReplaced(render);
 }
 
