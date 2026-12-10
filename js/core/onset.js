@@ -1,7 +1,8 @@
 // Мікрофон для тренажера ритму: власний AudioContext, у якому і клацання, і
 // визначення ударів, тож обидва мають один годинник (ctx().currentTime).
 //   startOnsets() → Promise; onOnset(fn) — fn(t, peak); onLevel(fn) — fn(peak)
-//   onStatus(fn)  — fn(status, detail): "requesting" | "on" | "off" | "unsupported" | "error"
+//   onStatus(fn)  — fn(status, detail): "requesting" | "on" | "off" | "silent" | "unsupported" | "error"
+//                   "silent" — мікрофон дозволено, але звук із нього не надходить
 //   setThreshold(v), stopOnsets(), isOn(), ctx()
 //
 // Чому окремо від core/pitch.js: для висоти звуку ехоподавлення вимкнене, а тут
@@ -17,6 +18,9 @@ export function onStatus(fn) { statusListeners.push(fn); }
 export function isOn() { return !!stream; }
 export function ctx() { return ac; }
 function status(s, detail) { statusListeners.forEach(fn => fn(s, detail)); }
+
+/** Розбудити звук після дотику (браузери можуть призупинити AudioContext). */
+export function resumeAudio() { if (ac && ac.state !== "running") ac.resume().catch(() => {}); }
 
 export function setThreshold(v) { if (node) node.port.postMessage({thr: v}); }
 
@@ -36,23 +40,34 @@ export function startOnsets() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !AC || !window.AudioWorkletNode) {
     status("unsupported"); return Promise.reject(new Error("unsupported"));
   }
-  // Контекст створюємо одразу, поки триває натискання, інакше iOS не дасть звуку.
-  ac = new AC({latencyHint: "interactive"}); ac.resume();
-  const a = ac;
+  // Спершу мікрофон, потім AudioContext (як у core/pitch.js): якщо створити контекст
+  // раніше, Safari на iPhone може віддавати з мікрофона тишу через різну частоту дискретизації.
+  // Поки мікрофон увімкнений, браузер дозволяє звук і без нового натискання.
   return navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: false, autoGainControl: false}})
     .then(s => {
       stream = s;
-      return a.audioWorklet.addModule(new URL("./onset-worklet.js", import.meta.url));
+      ac = new AC({latencyHint: "interactive"});
+      return ac.resume().catch(() => {}).then(() => ac.audioWorklet.addModule(new URL("./onset-worklet.js", import.meta.url)));
     })
     .then(() => {
+      const a = ac;
       node = new AudioWorkletNode(a, "onset-processor");
+      let heard = false;
       node.port.onmessage = e => {
         const d = e.data;
+        if (d.peak > 0) heard = true; // справжній мікрофон ніколи не дає рівно 0
         if (d.type === "onset") onsetListeners.forEach(fn => fn(d.t, d.peak));
         else levelListeners.forEach(fn => fn(d.peak));
       };
       // Вузол треба під'єднати до виходу, щоб браузер його обробляв; звук він не видає.
       a.createMediaStreamSource(stream).connect(node); node.connect(a.destination);
+      // Якщо за секунду з мікрофона не прийшло жодного звуку (або контекст призупинений), пробуємо ще раз
+      // і за потреби просимо торкнутися екрана (дотик теж запускає звук, див. resumeAudio).
+      setTimeout(() => {
+        if (heard || ac !== a) return;
+        a.resume().catch(() => {});
+        setTimeout(() => { if (!heard && ac === a) status("silent"); }, 800);
+      }, 1000);
       status("on");
     })
     .catch(e => {

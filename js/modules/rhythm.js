@@ -6,7 +6,7 @@
 // затримка звуку своя в кожного пристрою, тож у хмару її не синхронізуємо.
 import {$} from "../core/dom.js";
 import {mark} from "../core/state.js";
-import {startOnsets, stopOnsets, onOnset, onLevel, onStatus, setThreshold, ctx} from "../core/onset.js";
+import {startOnsets, stopOnsets, onOnset, onLevel, onStatus, setThreshold, resumeAudio, ctx} from "../core/onset.js";
 import {BPM, BEATS, GRADES, MISS_TEXT, WINDOW, HISTORY, CAL, DEFAULT_CAL} from "../data/rhythm.js";
 
 const html = `
@@ -37,6 +37,7 @@ const html = `
 const STATUS_TEXT = {
   requesting: () => "Запитую доступ до мікрофона…",
   unsupported: () => "Цей екран не має доступу до мікрофона. Відкрийте сторінку напряму в браузері Chrome.",
+  silent: () => "Мікрофон увімкнено, але звук не надходить. Торкніться екрана; якщо не допоможе — закрийте інші застосунки з мікрофоном і перезавантажте сторінку.",
   error: name => "Мікрофон недоступний (" + name + "). Дозвольте його в налаштуваннях браузера або відкрийте сторінку напряму в Chrome.",
 };
 
@@ -270,8 +271,11 @@ function init() {
   onStatus((st, detail) => {
     if (st === "off" || st === "on") return;
     const t = STATUS_TEXT[st](detail);
+    if (st === "silent" && mode === "cal") { stopCal(t); return; } // калібрувати тишу немає сенсу
     if (want === "cal") calMsg(t); else msg(t);
   });
+  // Дотик будь-де в підрозділі розбуджує призупинений звук.
+  $("tRhythm").addEventListener("pointerdown", resumeAudio, {passive: true});
   showCal();
 }
 
