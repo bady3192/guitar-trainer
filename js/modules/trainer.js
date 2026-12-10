@@ -1,0 +1,120 @@
+// Розділ «Тренажер»: ноти, гами, пентатоніка. Дані — у js/data/trainer.js.
+// Залежність: бере висоту звуку зі спільного мікрофона core/pitch.js
+// (того самого, що й Тюнер), і за потреби сам його вмикає.
+import {$} from "../core/dom.js";
+import {S, mark} from "../core/state.js";
+import {onPitch, startMic, isListening} from "../core/pitch.js";
+import {NOTES, SCALES, PENTATONICS, NOTE_NAMES, STRING_NAMES} from "../data/trainer.js";
+
+const html = `
+<div id="sub" style="display:flex;gap:6px;margin-bottom:10px"></div>
+<select id="sel" class="sel" aria-label="Вибір гами" style="display:none"></select>
+<div class="card center">
+<svg id="staff" viewBox="0 0 300 130" role="img" aria-label="Нотний стан" style="width:100%;max-width:360px"></svg>
+<p id="nmsg" class="msg">Натисніть «Старт» і зіграйте ноту на гітарі</p>
+<div id="nhint" style="min-height:24px;margin:0"></div>
+<p><button class="btn" id="nstart">Старт</button> <button class="btn ghost" id="nskip">Інша нота</button> <button class="btn ghost" id="nh">Підказка</button></p>
+</div>
+<p class="msg">Гітарні ноти записують на октаву вище, ніж вони звучать. У гамах і пентатоніці грайте ноти по порядку, зліва направо.</p>`;
+
+const MODES = [["n", "Ноти"], ["s", "Гами"], ["p", "Пентатоніка"]];
+// mode: "n" ноти, "s" гами, "p" пентатоніка; seq — поточні ноти; idx — яку грати; non — чи слухаємо
+let mode = "n", sel = 0, seq = [], idx = 0, hint = false, hold = 0, done = false, non = false;
+
+/** Позиція ноти на нотоносці (0 = нижня лінія Мі). */
+function dn(m) { const i = {0:0,2:1,4:2,5:3,7:4,9:5,11:6}[m % 12]; return (Math.floor(m / 12) - 5) * 7 + i - 2; }
+function geo() { const n = seq.length; return n > 1 ? {x0: 95, dx: Math.min(28, 190 / (n - 1))} : {x0: 170, dx: 0}; }
+function col(k) { return seq.length > 1 ? (k < idx ? "var(--ok)" : k === idx ? "var(--acc)" : "var(--mute)") : (done ? "var(--ok)" : "currentColor"); }
+function led(x, y) { return '<line x1="' + (x - 12) + '" x2="' + (x + 12) + '" y1="' + y + '" y2="' + y + '" stroke="currentColor" opacity=".7"/>'; }
+
+function drawStaff() {
+  const g = geo(); let s = '', i;
+  for (i = 0; i < 5; i++) s += '<line x1="10" x2="290" y1="' + (40 + i * 10) + '" y2="' + (40 + i * 10) + '" stroke="currentColor" opacity=".7"/>';
+  s += '<text x="14" y="82" font-size="62" fill="currentColor" font-family="Noto Music,Segoe UI Symbol,serif">𝄞</text>';
+  seq.forEach((it, k) => {
+    const d = dn(it[0]), y = 80 - d * 5, x = g.x0 + k * g.dx, c = col(k), st = 'style="fill:' + c + ';stroke:' + c + '"';
+    let l;
+    for (l = -2; l >= d; l -= 2) s += led(x, 80 - l * 5);
+    for (l = 10; l <= d; l += 2) s += led(x, 80 - l * 5);
+    s += '<ellipse cx="' + x + '" cy="' + y + '" rx="7.5" ry="5" ' + st + ' transform="rotate(-18 ' + x + ' ' + y + ')"/>';
+    s += d >= 4 ? '<line x1="' + (x - 7) + '" x2="' + (x - 7) + '" y1="' + y + '" y2="' + (y + 30) + '" stroke-width="1.8" ' + st + '/>'
+                : '<line x1="' + (x + 7) + '" x2="' + (x + 7) + '" y1="' + y + '" y2="' + (y - 30) + '" stroke-width="1.8" ' + st + '/>';
+  });
+  $("staff").innerHTML = s;
+}
+
+function showHint() {
+  const h = $("nhint");
+  if (!hint || !seq.length) { h.innerHTML = ""; return; }
+  const g = geo(), cu = seq[Math.min(idx, seq.length - 1)];
+  let s = '<svg viewBox="0 0 300 90" role="img" aria-label="Табулатура" style="width:100%;max-width:360px">', i;
+  for (i = 0; i < 6; i++) s += '<line x1="40" x2="290" y1="' + (10 + i * 14) + '" y2="' + (10 + i * 14) + '" stroke="currentColor" opacity=".7"/>';
+  s += '<g font-size="15" font-weight="700" fill="currentColor"><text x="12" y="34">T</text><text x="12" y="52">A</text><text x="12" y="70">B</text></g>';
+  seq.forEach((it, k) => {
+    const y = 10 + (it[1] - 1) * 14, x = g.x0 + k * g.dx, c = seq.length > 1 ? col(k) : (done ? "var(--ok)" : "var(--acc)");
+    s += '<rect x="' + (x - 8) + '" y="' + (y - 8) + '" width="16" height="16" style="fill:var(--panel)"/><text x="' + x + '" y="' + (y + 6) + '" text-anchor="middle" font-size="15" font-weight="700" style="fill:' + c + '">' + it[2] + '</text>';
+  });
+  h.innerHTML = s + '</svg><div class="msg">' + NOTE_NAMES[cu[0] % 12] + " — " + STRING_NAMES[cu[1]] + " струна, " + (cu[2] ? cu[2] + "-й лад" : "відкрита") + '</div>';
+}
+
+function msg(t) { $("nmsg").textContent = t; }
+function refresh() {
+  drawStaff(); showHint();
+  msg(!non ? "Натисніть «Старт»" : seq.length > 1 ? "Грайте ноти по порядку: " + Math.min(idx + 1, seq.length) + " з " + seq.length : "Зіграйте цю ноту");
+}
+
+function setSeq() {
+  if (mode === "n") { const p = seq[0]; let it; do { it = NOTES[Math.floor(Math.random() * NOTES.length)]; } while (it === p); seq = [it]; }
+  else seq = (mode === "s" ? SCALES : PENTATONICS)[sel][1];
+  idx = 0; hold = 0; done = false; refresh();
+}
+
+/** Викликається спільним мікрофоном кожні 90 мс. */
+function handlePitch(f) {
+  if (!non || done || !(f > 0)) return;
+  const it = seq[idx], t = 440 * Math.pow(2, (it[0] - 81) / 12), cands = mode === "n" ? [t, t * 2, t / 2] : [t];
+  let ok = false;
+  cands.forEach(x => { if (Math.abs(1200 * Math.log(f / x) / Math.LN2) < 35) ok = true; });
+  hold = ok ? hold + 1 : 0;
+  if (hold < 3) return;
+  hold = 0; S.notes = (S.notes || 0) + 1; mark();
+  if (seq.length === 1) { done = true; drawStaff(); showHint(); msg("Правильно! ✓"); setTimeout(setSeq, 1100); }
+  else { idx++; if (idx >= seq.length) { done = true; drawStaff(); showHint(); msg("Готово! Усе зіграно ✓"); setTimeout(setSeq, 2000); } else refresh(); }
+}
+
+function styleModes() {
+  [].forEach.call($("sub").children, (b, i) => { b.className = MODES[i][0] === mode ? "btn" : "btn ghost"; });
+  $("nskip").textContent = mode === "n" ? "Інша нота" : "Спочатку";
+}
+
+function fillSelect() {
+  const L = mode === "s" ? SCALES : mode === "p" ? PENTATONICS : null, e = $("sel");
+  e.style.display = L ? "block" : "none"; e.innerHTML = "";
+  if (L) L.forEach((x, i) => { const o = document.createElement("option"); o.value = i; o.textContent = x[0]; e.appendChild(o); });
+}
+
+function init() {
+  const sub = $("sub");
+  MODES.forEach(m => {
+    const b = document.createElement("button");
+    b.textContent = m[1]; b.style.cssText = "flex:1;padding:10px 4px";
+    b.onclick = () => { mode = m[0]; sel = 0; seq = []; fillSelect(); setSeq(); styleModes(); };
+    sub.appendChild(b);
+  });
+  $("sel").onchange = function () { sel = +this.value; setSeq(); };
+  $("nstart").onclick = () => {
+    if (!non) {
+      non = true; $("nstart").textContent = "Стоп"; refresh();
+      if (!isListening()) {
+        startMic();
+        setTimeout(() => { if (!isListening() && non) msg("Мікрофон недоступний — перевірте дозвіл у браузері"); }, 1500);
+      }
+    } else { non = false; $("nstart").textContent = "Старт"; refresh(); }
+  };
+  $("nskip").onclick = setSeq;
+  $("nh").onclick = () => { hint = !hint; showHint(); };
+  onPitch(handlePitch);
+  fillSelect(); styleModes(); setSeq();
+}
+
+export default {id: "notes", title: "Тренажер", html, init};
