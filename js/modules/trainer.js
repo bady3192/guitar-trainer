@@ -42,6 +42,8 @@ const PREV = 3, AHEAD = 3;
 let view = "levels", L = 0, C = 0, E = 0, exSeq = [], pos = 0, errs = 0, score = 0, t0 = 0, times = [];
 // Неправильна нота: wm — яку чуємо, wh — скільки кадрів поспіль, bad — чи червоне зараз
 let wm = -1, wh = 0, bad = 0, badT = 0, last = -1;
+// Вправа з уроку «Теорії» (див. practice()): {title, notes | scale, key, len, back, ex}
+let pract = null;
 
 /* ---------- Нота: {s: ступінь (октава×7 + До..Сі), a: −1/0/1 знак, c: "g"|"f" ключ, k: ключові знаки} ---------- */
 const SEMI = [0, 2, 4, 5, 7, 9, 11], LNAMES = ["До", "Ре", "Мі", "Фа", "Соль", "Ля", "Сі"];
@@ -83,12 +85,12 @@ function keySvg(c, k, x0) {
   for (let i = 0; i < n; i++) { const y = 80 - (D[i] - (c === "f" ? 2 : 0)) * 5; s += '<text x="' + (x0 + i * 8) + '" y="' + (y + (k > 0 ? 5 : 3)) + '" font-size="17" ' + MUS + '>' + (k > 0 ? "♯" : "♭") + '</text>'; }
   return s;
 }
-function exData() { return LEVELS[L].chapters[C].ex[E]; }
+function exData() { return pract && pract.ex ? pract.ex : LEVELS[L].chapters[C].ex[E]; }
 /** Рядок нот із вікном (зіграні, поточна, наступні): вправи «Нот» і гами. */
 function running() { return mode === "n" || mode === "s"; }
 /** Скільки зіграних нот видно ліворуч (у змішаних ключах — 2, бо потрібне місце для знаків ключа). */
 function prevN() { return mode === "n" && exData().t === "mixclef" ? 2 : PREV; }
-function piano() { return mode === "n" && LEVELS[L].chapters[C].input === "piano"; }
+function piano() { return mode === "n" && !pract && LEVELS[L].chapters[C].input === "piano"; }
 function geo() {
   if (running()) {
     // поточна нота завжди на тому самому місці (4-та з 7); місце під ключові знаки
@@ -222,7 +224,7 @@ function makeEx() {
   const x = exData();
   let clef = x.c || "g", key = x.k || 0, run = 0, blk = 0;
   exSeq = [];
-  for (let i = 0; i < EX_LEN; i++) {
+  for (let i = 0, len = pract && pract.ex ? pract.len : EX_LEN; i < len; i++) {
     if (x.t === "mixkey" && i % 10 === 0) { let nk; do nk = (1 + rnd(x.n)) * (Math.random() < 0.5 ? 1 : -1); while (nk === key); key = nk; blk++; }
     if (x.t === "mixclef") { if (run <= 0) { clef = i === 0 ? (Math.random() < 0.5 ? "g" : "f") : clef === "g" ? "f" : "g"; run = x.run[0] + rnd(x.run[1] - x.run[0] + 1); } run--; }
     const pool = x.t === "mixclef" ? x.pools[clef] : x.t === "new" && x.pool.length > x.add.length && Math.random() < NEW_SHARE ? x.add : x.pool;
@@ -260,7 +262,7 @@ function item(cls, attrs, inner) { return '<button class="nitem ' + cls + '" ' +
 function render() {
   const nav = $("nnav"), playing = mode === "n" && view === "play";
   nav.hidden = mode !== "n" || playing; $("nplay").hidden = mode === "n" && !playing;
-  $("nhead").hidden = !playing;
+  $("nhead").hidden = !playing && !pract;
   $("nstart").hidden = playing && piano();
   drawPiano();
   if (mode !== "n") return;
@@ -285,6 +287,7 @@ function openEx(e) {
   E = e; view = "play";
   $("nhead").innerHTML = '<button class="nback" id="nbackEx">← Глава ' + (C + 1) + '</button><div class="nk">' + esc(LEVELS[L].name) + ' · Глава ' + (C + 1) + ' · Вправа ' + (E + 1) + '</div><div class="nd">' + esc(descOf(L, C, E)) + '</div>';
   $("nbackEx").onclick = () => { stopEx(); view = "ex"; render(); };
+  if (pract) practHead();
   render(); setSeq();
 }
 function stopEx() { if (non) { non = false; $("nstart").textContent = "Старт"; } done = true; $("nres").hidden = true; }
@@ -293,17 +296,23 @@ function stopEx() { if (non) { non = false; $("nstart").textContent = "Стар�
 function endEx() {
   done = true; buildN(); drawStaff(); showHint();
   score = Math.max(0, score);
-  const n = mode === "n", rk = n ? key(L, C, E) : "s." + SCALES[sel].name;
-  const st = starsOf(score * EX_LEN / exSeq.length), r = (S.nex && S.nex[rk]) || [0, 0], avg = times.length ? times.reduce((a, b) => a + b, 0) / times.length : 0;
-  S.nex = S.nex || {}; S.nex[rk] = [Math.max(r[0], score), Math.max(r[1], st)]; mark();
+  const n = mode === "n", lp = n && pract, rk = n ? key(L, C, E) : "s." + SCALES[sel].name;
+  const st = starsOf(score * EX_LEN / exSeq.length), avg = times.length ? times.reduce((a, b) => a + b, 0) / times.length : 0;
+  let r;
+  // вправа з уроку йде в прогрес уроку (S.quiz), а не в рахунок рівнів і таблицю лідерів
+  if (lp) { r = [0, S.quiz[pract.key] || 0]; S.quiz[pract.key] = Math.max(r[1], st); }
+  else { r = (S.nex && S.nex[rk]) || [0, 0]; S.nex = S.nex || {}; S.nex[rk] = [Math.max(r[0], score), Math.max(r[1], st)]; }
+  mark();
   const acc = Math.round(100 * exSeq.length / (exSeq.length + errs));
   msg(n ? "Вправу завершено!" : "Гаму зіграно!");
-  const all = exList(L), i = all.findIndex(x => x[0] === C && x[1] === E), nx = all[i + 1], canNext = n && nx && isOpen(L, nx[0], nx[1]);
+  const all = exList(L), i = all.findIndex(x => x[0] === C && x[1] === E), nx = all[i + 1], canNext = n && !lp && nx && isOpen(L, nx[0], nx[1]);
   const res = $("nres"); res.hidden = false;
   res.innerHTML = '<div class="nst big">' + stars(st) + '</div><p>Рахунок: <b>' + score + '</b>' + (score > r[0] && r[0] ? " — новий рекорд!" : "") +
     '<br>Точність ' + acc + '% · помилок ' + errs + ' · у середньому ' + avg.toFixed(1).replace(".", ",") + ' с на ноту</p>' +
-    (n && st < UNLOCK_STARS ? '<p class="msg">Щоб відкрити наступну вправу, потрібно ' + UNLOCK_STARS + ' зірки.</p>' : "") +
-    '<p><button class="btn ghost" id="nagain">Ще раз</button>' + (canNext ? ' <button class="btn" id="nnext">Наступна вправа</button>' : "") + '</p>';
+    (n && st < UNLOCK_STARS ? '<p class="msg">' + (lp ? "Щоб зарахувати вправу в урок" : "Щоб відкрити наступну вправу") + ', потрібно ' + UNLOCK_STARS + ' зірки.</p>' : "") +
+    '<p><button class="btn ghost" id="nagain">Ще раз</button>' + (canNext ? ' <button class="btn" id="nnext">Наступна вправа</button>' : "") +
+    (pract ? ' <button class="btn" id="nlesson">До уроку</button>' : "") + '</p>';
+  if (pract) $("nlesson").onclick = () => leavePractice(true);
   $("nagain").onclick = () => { res.hidden = true; setSeq(); };
   if (canNext) $("nnext").onclick = () => { res.hidden = true; C = nx[0]; openEx(nx[1]); };
   non = false; $("nstart").textContent = "Старт";
@@ -392,7 +401,7 @@ function init() {
   MODES.forEach(m => {
     const b = document.createElement("button");
     b.textContent = m[1]; b.style.cssText = "flex:1;padding:10px 4px";
-    b.onclick = () => { if (mode === "n" && view === "play") stopEx(); mode = m[0]; sel = 0; seq = []; if (mode === "n") view = view === "play" ? "ex" : view; fillSelect(); if (mode !== "n") setSeq(); styleModes(); };
+    b.onclick = () => { if (pract) leavePractice(false); if (mode === "n" && view === "play") stopEx(); mode = m[0]; sel = 0; seq = []; if (mode === "n") view = view === "play" ? "ex" : view; fillSelect(); if (mode !== "n") setSeq(); styleModes(); };
     sub.appendChild(b);
   });
   $("sel").onchange = function () { sel = +this.value; setSeq(); };
@@ -420,6 +429,36 @@ function init() {
   $("nh").onclick = () => { hint = !hint; showHint(); };
   onPitch(handlePitch);
   fillSelect(); styleModes(); if (mode !== "n") setSeq();
+}
+
+/* ---------- Вправи з уроків «Теорії» ---------- */
+function practHead() {
+  $("nhead").innerHTML = '<button class="nback" id="nbackL">← До уроку</button><div class="nk">Вправа з уроку</div><div class="nd">' + esc(pract.title) + '</div>';
+  $("nbackL").onclick = () => leavePractice(true);
+}
+/** Вийти з вправи уроку; back — повернутися до уроку в «Теорії». */
+function leavePractice(back) {
+  const p = pract; if (!p) return;
+  if (non) { non = false; $("nstart").textContent = "Старт"; }
+  stopEx(); pract = null;
+  if (mode === "n") view = "levels"; else $("nhead").hidden = true;
+  render();
+  if (back && p.back) p.back();
+}
+/** Відкрити вправу з уроку: p = {title, notes: [ступені] | scale: "назва гами", key: ключ прогресу, back()}.
+ *  Ноти — випадкові з цього набору (30 нот), гама — звичайна гама з «Гам». */
+export function practice(p) {
+  if (pract) leavePractice(false);
+  showPart(false);
+  if (non) { non = false; $("nstart").textContent = "Старт"; }
+  pract = p; hint = false;
+  if (p.scale) {
+    mode = "s"; sel = Math.max(0, SCALES.findIndex(x => x.name === p.scale));
+    fillSelect(); styleModes(); setSeq(); practHead(); $("nhead").hidden = false;
+  } else {
+    p.ex = {t: "rev", c: "g", pool: p.notes}; p.len = p.len || 30;
+    mode = "n"; fillSelect(); styleModes(); openEx(0);
+  }
 }
 
 export default {id: "notes", title: "Тренажер", html, init};
