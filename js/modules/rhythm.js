@@ -64,9 +64,11 @@ function click(t, accent) {
   o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + 0.06);
   noteClick(t); // детектор не прийме саме клацання з динаміка за оплеск
 }
-function flash(t, k) {
+function flash(t, k, red) {
   const d = t - ctx().currentTime, dots = $("rdots");
-  setTimeout(() => { if (mode) [].forEach.call(dots.children, (x, i) => x.classList.toggle("beat", i === k)); }, Math.max(0, d * 1000));
+  setTimeout(() => {
+    if (mode) [].forEach.call(dots.children, (x, i) => { x.classList.toggle("beat", i === k); x.classList.toggle("red", i === k && !!red); });
+  }, Math.max(0, d * 1000));
 }
 
 // ---------- вправа ----------
@@ -152,7 +154,7 @@ function startRun() {
 function stopRun() {
   clearInterval(timer); timer = 0; mode = "";
   $("rgo").textContent = "Старт"; $("rcal").disabled = false;
-  [].forEach.call($("rdots").children, x => x.classList.remove("beat"));
+  [].forEach.call($("rdots").children, x => x.classList.remove("beat", "red"));
 }
 
 function go() {
@@ -169,7 +171,7 @@ function pct(a, p) { const b = a.slice().sort((x, y) => x - y); return b.length 
 
 function calMsg(t) { $("rcalmsg").textContent = t; }
 function showCal() {
-  if (!cal) calMsg("Ще не відкалібровано. Займе ~15 секунд: тиша, кілька клацань, потім оплески разом із клацанням.");
+  if (!cal) calMsg("Ще не відкалібровано. Займе ~15 секунд: тиша, відлік із 4 клацань (просто слухайте), потім 4 такти: клацає лише перша доля, червоний вогник блимає на кожну — плескайте на кожен вогник.");
   else calMsg("Затримка пристрою: " + cal.lat + " мс. Шум: " + db(cal.noise) + ", оплеск: " + db(cal.clap) + ". " + (cal.diag || "") + (cal.warn ? " " + cal.warn : ""));
   drawThr();
 }
@@ -186,24 +188,28 @@ function startCal() {
   want = "cal";
   startOnsets().then(() => {
     mode = "cal"; $("rcal").textContent = "Скасувати"; $("rgo").disabled = true;
-    calData = {step: 1, levels: [], noise: 0, bleed: 0, loop: 0, echo: [], echoClicks: [], claps: [], clicks: []};
+    calData = {step: 1, levels: [], noise: 0, bleed: 0, loop: 0, echo: [], echoClicks: [], claps: [], beats: [], clicks: [], t1: 0};
     setMask(0, 0); applyThr(10); // під час тиші удари не потрібні
     calMsg("Крок 1 з 3: тиша. Не рухайтеся " + CAL.silence + " секунди…");
     later(calStep2, CAL.silence);
   }).catch(() => {});
 }
 
+// Крок 2: відлік із CAL.countIn клацань. Оплески тут не рахуються: усе, що почує
+// детектор, вважаємо клацанням із динаміка й міряємо його гучність і затримку.
 function calStep2() {
-  const d = calData;
+  const d = calData, dt = 60 / CAL.bpm;
   d.noise = Math.max(pct(d.levels, 0.9), 1e-4); d.levels = []; d.step = 2;
-  calMsg("Крок 2 з 3: не плескайте, просто послухайте клацання…");
-  // Усе, що зараз почує детектор, — це клацання з динаміка: міряємо його гучність і затримку.
+  calMsg("Крок 2 з 3: відлік — не плескайте, просто слухайте " + CAL.countIn + " клацання…");
   applyThr(Math.max(d.noise * 3, 0.01));
   const ac = ctx(), t0 = ac.currentTime + 0.3;
-  for (let i = 0; i < CAL.bleedClicks; i++) { click(t0 + i * 0.5, false); d.echoClicks.push(t0 + i * 0.5); }
-  later(calStep3, 0.3 + CAL.bleedClicks * 0.5 + 0.3);
+  for (let i = 0; i < CAL.countIn; i++) { const t = t0 + i * dt; click(t, i === 0); flash(t, i % BEATS); d.echoClicks.push(t); }
+  d.t1 = t0 + CAL.countIn * dt; // перша доля першого такту — одразу після відліку, без паузи
+  // Переходимо до тактів, коли відлуння останнього клацання вже прийшло, але до першої долі.
+  later(calStep3, Math.max(0, d.t1 - ac.currentTime - Math.min(0.25, dt * 0.4)));
 }
 
+// Крок 3: CAL.bars тактів. Звучить лише перша доля, а червоний вогник блимає на кожну.
 function calStep3() {
   const d = calData;
   // Клацання, які мікрофон почув із динаміка (у навушниках їх не буде).
@@ -214,39 +220,50 @@ function calStep3() {
   });
   d.bleed = peaks.length ? Math.max.apply(null, peaks) : 0;
   d.loop = loops.length ? median(loops) : 0; d.step = 3;
-  // Поріг — лише над шумом; клацання відсіює маска (setMask), а не високий поріг,
-  // інакше гучне клацання з динаміка «перекриває» оплески.
+  // Поріг — лише над шумом; клацання першої долі відсіює маска (setMask), а не високий поріг.
   setMask(d.loop, d.bleed); applyThr(Math.max(d.noise * 3, 0.01));
-  const ac = ctx(), dt = 60 / CAL.clapBpm, t0 = ac.currentTime + 1;
-  calMsg("Крок 3 з 3: плескайте разом із клацанням, " + CAL.clapClicks + " разів…");
-  for (let i = 0; i < CAL.clapClicks; i++) { const t = t0 + i * dt; click(t, i === 0); d.clicks.push(t); flash(t, i % BEATS); }
-  later(calFinish, 1 + CAL.clapClicks * dt + 0.5);
+  const dt = 60 / CAL.bpm;
+  calMsg("Крок 3 з 3: плескайте на кожен червоний вогник — " + CAL.bars + " такти…");
+  for (let i = 0; i < CAL.bars * BEATS; i++) {
+    const t = d.t1 + i * dt, k = i % BEATS;
+    if (k === 0) { click(t, true); d.clicks.push(t); }
+    d.beats.push({t, k}); flash(t, k, true);
+  }
+  later(calFinish, d.t1 + CAL.bars * BEATS * dt + 0.5 - ctx().currentTime);
 }
 
 function calFinish() {
-  const d = calData, dt = 60 / CAL.clapBpm, offs = [], peaks = [];
-  let first = 0, outside = 0;
+  const d = calData, dt = 60 / CAL.bpm, raw = [], peaks = [];
+  let first = 0, echo = 0, outside = 0;
   d.claps.forEach(c => {
-    // Оплеск належить останньому клацанню перед ним (з запасом 0.2 с на поспіх).
-    let k = -1;
-    d.clicks.forEach((t, i) => { if (t <= c.t + 0.2) k = i; });
-    const off = k < 0 ? -1 : c.t - d.clicks[k];
-    if (k < CAL.skip) first++;
-    else if (off > -0.2 && off < Math.min(0.5, dt * 0.75)) { offs.push(off); peaks.push(c.peak); }
+    // Удар біля відлуння власного клацання телефона — не оплеск (або не відрізнити).
+    if (d.clicks.some(t => Math.abs(c.t - (t + d.loop)) < CAL.ignore)) { echo++; return; }
+    // Оплеск належить останній долі перед ним (з запасом 0.2 с на поспіх).
+    let b = null;
+    d.beats.forEach(x => { if (x.t <= c.t + 0.2) b = x; });
+    if (!b) return; // ще під час відліку
+    // Першу долю (там звучить клацання) не враховуємо — лише тихі 2, 3, 4.
+    if (b.k === 0) { first++; return; }
+    const off = c.t - b.t;
+    if (off > -0.2 && off < Math.min(0.5, dt * 0.75)) { raw.push(off); peaks.push(c.peak); }
     else outside++;
   });
+  // Середнє без явних викидів: беремо оплески поблизу медіани.
+  const m = raw.length ? median(raw) : 0, offs = raw.filter(o => Math.abs(o - m) <= CAL.outlier);
   const diag = "Почуто ударів: " + d.claps.length + "; прийнято " + offs.length +
-    (first ? ", перших (не рахуються) " + first : "") + (outside ? ", не в такт " + outside : "") + "." +
+    (first ? ", на першу долю (не рахуються) " + first : "") + (echo ? ", відлуння клацання " + echo : "") +
+    (outside ? ", не в такт " + outside : "") + (raw.length > offs.length ? ", викидів " + (raw.length - offs.length) : "") + "." +
     (d.bleed ? " Клацання в мікрофоні: " + db(d.bleed) + "." : "");
   if (offs.length < CAL.minClaps) {
     stopCal((d.claps.length ? "Замало оплесків у такт. " : "Не почув жодного оплеску. Плескайте голосніше, ближче до телефона. ") + diag); return;
   }
+  const lat = offs.reduce((a, b) => a + b, 0) / offs.length;
   const clap = median(peaks), lo = Math.max(d.noise * 3, 0.01), hi = clap * 0.5;
   cal = {
     noise: d.noise, bleed: d.bleed, loop: d.loop, clap, diag,
     // Поріг — посередині (у децибелах) між шумом і оплеском.
     thr: hi > lo ? Math.sqrt(lo * hi) : lo,
-    lat: ms(median(offs)), sens: 0, t: Date.now(), v: CAL_V,
+    lat: ms(lat), sens: 0, t: Date.now(), v: CAL_V,
     warn: hi <= lo ? "Оплески ледь гучніші за шум — краще в тихішому місці."
       : d.bleed && clap < d.bleed * 1.5 ? "Клацання з динаміка майже такі ж гучні, як оплески: зменште гучність, плескайте сильніше або візьміть навушники." : "",
   };
@@ -257,7 +274,7 @@ function calFinish() {
 function stopCal(text) {
   calTimers.forEach(clearTimeout); calTimers = []; calData = null; mode = "";
   $("rcal").textContent = "Калібрувати"; $("rgo").disabled = false;
-  [].forEach.call($("rdots").children, x => x.classList.remove("beat"));
+  [].forEach.call($("rdots").children, x => x.classList.remove("beat", "red"));
   liveThr = null; setThreshold(thr());
   if (cal) setMask(cal.loop || 0, cal.bleed || 0);
   showCal(); if (text) calMsg(text);
@@ -288,7 +305,7 @@ function init() {
     else if (mode === "cal" && calData && calData.step === 2) calData.echo.push({t, peak});
     else if (mode === "cal" && calData && calData.step === 3) {
       calData.claps.push({t, peak});
-      calMsg("Крок 3 з 3: плескайте разом із клацанням… почуто ударів: " + calData.claps.length);
+      calMsg("Крок 3 з 3: плескайте на кожен червоний вогник… почуто ударів: " + calData.claps.length);
     }
   });
   onLevel(p => {
