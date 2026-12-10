@@ -26,7 +26,7 @@ const html = `
 <p><button class="btn" id="nstart">Старт</button> <button class="btn ghost" id="nskip">Спочатку</button> <button class="btn ghost" id="nh">Підказка</button></p>
 </div>
 </div>
-<p class="msg">Гітарні ноти записують на октаву вище, ніж вони звучать. Зелені ноти вже зіграні, жовта — та, яку грати зараз, сірі — наступні. Якщо зіграти не ту ноту, вона стане червоною. У вправі 100 нот. Рахунок залежить від швидкості (до 100 балів за ноту, найбільше — якщо зіграти за 1,5 с) і помилок (−30 за кожну). Наступна вправа відкривається, коли маєте 3 зірки. Гами (усі 12 мажорних і 12 мінорних) можна грати в позиціях I–VII: номер позиції — лад, на якому стоїть 1-й палець, кожен палець грає свій лад. Гама грається від нижньої тоніки вгору до найвищої ноти, униз до найнижчої і назад до тоніки. У «Переходах» гама йде вгору в нижчій позиції, після 3-ї струни переходить у вищу, а вниз — назад. Лад і струну кожної ноти видно в підказці. У пентатоніці грайте ноти по порядку, зліва направо.</p>
+<p class="msg">Гітарні ноти записують на октаву вище, ніж вони звучать. Зелені ноти вже зіграні, жовта — та, яку грати зараз, сірі — наступні. Якщо зіграти не ту ноту, вона стане червоною. У вправі 100 нот. Рахунок залежить від швидкості (до 100 балів за ноту, найбільше — якщо зіграти за 1,5 с) і помилок (−30 за кожну). Наступна вправа відкривається, коли маєте 3 зірки. На рівні 2 («Ноти на всьому грифі») нота має бути саме в тій октаві, що записана. Мікрофон чує висоту звуку, але не струну, тож грайте в зоні чи «в іншому місці» самі: підказка покаже, де саме. Гами (усі 12 мажорних і 12 мінорних) можна грати в позиціях I–VII: номер позиції — лад, на якому стоїть 1-й палець, кожен палець грає свій лад. Гама грається від нижньої тоніки вгору до найвищої ноти, униз до найнижчої і назад до тоніки. У «Переходах» гама йде вгору в нижчій позиції, після 3-ї струни переходить у вищу, а вниз — назад. Лад і струну кожної ноти видно в підказці. У пентатоніці грайте ноти по порядку, зліва направо.</p>
 </div>
 <div id="tRhythm" hidden>${rhythm.html}</div>`;
 
@@ -115,9 +115,12 @@ function drawStaff() {
   $("staff").innerHTML = s;
 }
 
+/** Вправа «та сама нота в іншому місці»: місце показано завжди, підказка — де ще. */
+function otherEx() { return mode === "n" && view === "play" && exData().t === "other"; }
+function place(sf) { return STRING_NAMES[sf[0]] + " струна, " + (sf[1] ? sf[1] + "-й лад" : "відкрита"); }
 function showHint() {
-  const h = $("nhint");
-  if (!hint || !seq.length) { h.innerHTML = ""; return; }
+  const h = $("nhint"), oth = otherEx();
+  if ((!hint && !oth) || !seq.length) { h.innerHTML = ""; return; }
   const g = geo(), cu = seq[Math.min(idx, seq.length - 1)];
   let s = '<svg viewBox="0 0 300 90" role="img" aria-label="Табулатура" style="width:100%;max-width:360px">', i;
   for (i = 0; i < 6; i++) s += '<line x1="40" x2="290" y1="' + (10 + i * 14) + '" y2="' + (10 + i * 14) + '" stroke="currentColor" opacity=".7"/>';
@@ -127,7 +130,8 @@ function showHint() {
     s += '<rect x="' + (x - 9) + '" y="' + (y - 8) + '" width="18" height="16" style="fill:var(--panel)"/><text x="' + x + '" y="' + (y + 6) + '" text-anchor="middle" font-size="15" font-weight="700" style="fill:' + c + '">' + sf[1] + '</text>';
   });
   const sf = fretOf(cu);
-  h.innerHTML = s + '</svg><div class="msg">' + nameOf(cu) + " — " + STRING_NAMES[sf[0]] + " струна, " + (sf[1] ? sf[1] + "-й лад" : "відкрита") + '</div>';
+  h.innerHTML = s + '</svg><div class="msg">' + nameOf(cu) + " — " + (oth ? "показано: " + place(sf) + ". Зіграйте цю ноту в іншому місці" +
+    (hint ? ": " + cu.alts.map(place).join(" або ") : "") + "." : place(sf)) + '</div>';
 }
 
 function msg(t) { $("nmsg").textContent = t; }
@@ -159,7 +163,39 @@ function descOf(l, c, e) {
   if (x.t === "rev") return "Усі попередні ноти.";
   if (x.t === "new") return (x.add.length > 1 ? "Ноти: " + x.add.map(s => nm(s)).join(" та ") : "Нова нота: " + nm(x.add[0])) + ".";
   if (x.t === "key") return KEY_NAMES[x.k] + " (" + (x.k > 0 ? plural(x.k, "дієз", "дієзи", "дієзів") : plural(-x.k, "бемоль", "бемолі", "бемолів")) + ").";
-  return "Змішані ключові знаки, до " + x.n + " дієзів і бемолів.";
+  if (x.t === "mixkey") return "Змішані ключові знаки, до " + x.n + " дієзів і бемолів.";
+  const zn = z => "лади " + z[0] + "–" + z[1];
+  if (x.t === "zone") return "Зона: " + zn(x.z) + (x.n ? ", ключові знаки до " + x.n + " дієзів і бемолів." : ", натуральні ноти.");
+  if (x.t === "zsw") return "Перехід: " + zn(x.z[0]) + " ↔ " + zn(x.z[1]) + ", ноти чергуються по 5.";
+  return "Ноти з ладів " + x.z[0] + "–" + x.z[1] + ": показано, де нота, а грати — в іншому місці (до 14-го ладу).";
+}
+/** Місця на грифі (струна, лад) для записаної ноти m у ладах lo…hi. */
+function spots(m, lo, hi) { const r = []; for (let i = 1; i <= 6; i++) { const f = m - OPEN[i]; if (f >= lo && f <= hi) r.push([i, f]); } return r; }
+/** Ноти тональності k у зоні z: [записана MIDI, струна, лад], кожна висота один раз (найнижчий лад). */
+function zoneNotes(z, k) {
+  const out = [];
+  for (let m = OPEN[6] + z[0]; m <= OPEN[1] + z[1]; m++) {
+    const sp = spots(m, z[0], z[1]); if (!sp.length) continue;
+    const it = scaleNote([m, 0, 0], k); if (!it || it.a !== alt(it.s % 7, k)) continue;
+    sp.sort((a, b) => a[1] - b[1]); out.push([m, sp[0][0], sp[0][1]]);
+  }
+  return out;
+}
+/** Ноти рівня 2 (гриф). */
+function makeFret(x, len) {
+  let key = 0, blk = 0, pool = x.t === "zone" ? zoneNotes(x.z, 0) : [];
+  if (x.t === "zsw") pool = [zoneNotes(x.z[0], 0), zoneNotes(x.z[1], 0)];
+  if (x.t === "other") { pool = []; for (let i = 1; i <= 6; i++) for (let f = x.z[0]; f <= x.z[1]; f++) {
+    const m = OPEN[i] + f, it = scaleNote([m, 0, 0], 0); if (it && it.a === 0 && spots(m, 0, 14).length > 1) pool.push([m, i, f]); } }
+  for (let i = 0; i < len; i++) {
+    if (x.t === "zone" && x.n && i % 10 === 0) { let nk; do nk = rnd(2 * x.n + 1) - x.n; while (nk === key); key = nk; blk++; pool = zoneNotes(x.z, key); }
+    const pl = x.t === "zsw" ? pool[Math.floor(i / 5) % 2] : pool, pv = exSeq[i - 1];
+    let n, c = 0;
+    do n = pl[rnd(pl.length)]; while (pv && (pv.m === n[0] || (x.t === "other" && pv.str === n[1] && pv.fr === n[2])) && ++c < 20);
+    const it = Object.assign(scaleNote(n, key), {b: blk, m: n[0], exact: true});
+    if (x.t === "other") it.alts = spots(n[0], 0, 14).filter(s => s[0] !== n[1]);
+    exSeq.push(it);
+  }
 }
 /** Вправа відкрита, якщо це перша вправа рівня або попередня має ≥ UNLOCK_STARS зірок. */
 function isOpen(l, c, e) {
@@ -185,6 +221,7 @@ function makeEx() {
   const x = exData();
   let key = x.k || 0, blk = 0;
   exSeq = [];
+  if (x.z) { makeFret(x, pract && pract.ex ? pract.len : EX_LEN); pos = 0; errs = 0; score = 0; times = []; t0 = performance.now(); return; }
   for (let i = 0, len = pract && pract.ex ? pract.len : EX_LEN; i < len; i++) {
     if (x.t === "mixkey" && i % 10 === 0) { let nk; do nk = (1 + rnd(x.n)) * (Math.random() < 0.5 ? 1 : -1); while (nk === key); key = nk; blk++; }
     const pool = x.t === "new" && x.pool.length > x.add.length && Math.random() < NEW_SHARE ? x.add : x.pool;
@@ -330,8 +367,8 @@ function correct(it) {
 function handlePitch(f) {
   if (!non || done || !(f > 0) || (mode === "n" && view !== "play")) return;
   const it = seq[idx], cents = 1200 * Math.log(f / (440 * Math.pow(2, (sMidi(it) - 69) / 12))) / Math.LN2;
-  // у «Нотах» підходить та сама нота в будь-якій октаві; у гамах — саме ця
-  const ok = mode === "n" ? (((cents % 1200) + 1200) % 1200 < 35 || ((cents % 1200) + 1200) % 1200 > 1165) : Math.abs(cents) < 35;
+  // у «Нотах» підходить та сама нота в будь-якій октаві; на грифі (рівень 2) і в гамах — саме ця
+  const ok = mode === "n" && !it.exact ? (((cents % 1200) + 1200) % 1200 < 35 || ((cents % 1200) + 1200) % 1200 > 1165) : Math.abs(cents) < 35;
   hold = ok ? hold + 1 : 0;
   if (!ok) { checkWrong(f, it); return; }
   if (hold >= 3) correct(it);
