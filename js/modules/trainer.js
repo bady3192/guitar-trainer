@@ -4,8 +4,8 @@
 // (того самого, що й Тюнер), і за потреби сам його вмикає.
 import {$} from "../core/dom.js";
 import {S, mark, onStateReplaced} from "../core/state.js";
-import {onPitch, onSpectrum, gate as micGate, startMic, stopMic, isListening} from "../core/pitch.js";
-import {onsetDetector, attackGate} from "../core/attack.js";
+import {onPitch, onSpectrum, onLevel, gate as micGate, startMic, stopMic, isListening} from "../core/pitch.js";
+import {onsetDetector, attackGate, tailGate} from "../core/attack.js";
 import {noteOk, noteBad} from "../core/stats.js";
 import rhythm from "./rhythm.js";
 import {SCALES, POSITIONS, ROMAN, SHIFTS, scaleNotes, shiftNotes, scaleKey, shiftKey, PENTATONICS, STRING_NAMES, PC_NAMES, LEVELS, EX_LEN, NEW_SHARE, UNLOCK_STARS} from "../data/trainer.js";
@@ -48,6 +48,9 @@ let pract = null;
 // held — у цьому кадрі нота підійшла, але чекала удару (якщо удар почуємо в цьому ж кадрі, кадр зараховується)
 const onsets = onsetDetector(), att = attackGate();
 let held = false;
+// Відгук інших струн і обертони після заглушеної ноти — тихі; їх не рахуємо помилкою (core/attack.js tailGate)
+const tail = tailGate();
+let lvNow = 0;
 
 /* ---------- Нота: {s: ступінь (октава×7 + До..Сі), a: −1/0/1 знак, c: "g" ключ, k: ключові знаки} ---------- */
 const SEMI = [0, 2, 4, 5, 7, 9, 11], LNAMES = ["До", "Ре", "Мі", "Фа", "Соль", "Ля", "Сі"];
@@ -349,9 +352,12 @@ function wrong(pc, it) {
   if (!was) { noteBad(nameOf(it)); if (running()) { errs++; score -= 30; } drawStaff(); showHint(); }
   msg("Не та нота: це " + PC_NAMES[pc] + ", а треба " + nameOf(it));
 }
-/** Мікрофон: неправильна нота — 3 кадри поспіль та сама чужа нота. */
+/** Мікрофон: неправильна нота — 3 кадри поспіль та сама чужа нота, не набагато тихіша за недавню гру. */
 function checkWrong(f, it) {
   const m = midiOf(f), target = sMidi(it);
+  // тихий відгук сусідньої струни чи обертон після заглушеної ноти — не зіграна нота
+  const iv = last >= 0 ? ((m - last) % 12 + 12) % 12 : -1;
+  if (!tail.loud(lvNow, iv === 5 || iv === 7)) { wh = 0; wm = -1; return; }
   // не та сама нота (у «Нотах» — будь-яка октава; у гамах іншу октаву ігноруємо, бо це часто обертон)
   // і не попередня нота, яка ще може дзвеніти
   if (m < 0 || (m - target + 1200) % 12 === 0 || (last >= 0 && (m - last + 1200) % 12 === 0)) { wh = 0; wm = -1; return; }
@@ -447,6 +453,7 @@ function init() {
   };
   onStateReplaced(() => { if (mode === "n" && view !== "play") render(); });
   $("nh").onclick = () => { hint = !hint; showHint(); };
+  onLevel(lv => { lvNow = lv; tail.step(lv); });
   onPitch(handlePitch);
   // спектр приходить у тому ж кадрі після висоти: удар, почутий зараз, відкриває і цей кадр
   onSpectrum((db, sr, n, level) => { if (onsets.step(db, sr, n, level, micGate())) { att.onset(); if (held) hold = 1; } held = false; });
