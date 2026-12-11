@@ -31,3 +31,11 @@
 .rpad.on{border-color:var(--acc);background:var(--acc);color:var(--accfg)}
 .rpad.on.perfect{border-color:var(--ok);background:var(--ok)}
 .rpad.on.miss{border-color:var(--bad);background:var(--bad)}
+/* Вибір вводу: дотик чи мікрофон (вигляд — як перемикач підрозділів .tsw) */
+.rin button[aria-checked=true]{background:var(--acc);color:var(--accfg)}
+/* Мікрофон: сила удару; риска — поріг, вище якого звук вважається ударом */
+.rlevel{position:relative;height:14px;border-radius:7px;background:var(--bg);border:1px solid var(--line);margin:6px 0 10px;overflow:hidden}
+.rlevel i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--ok);transition:width .05s linear}
+.rlevel b{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:var(--bad)}
+@media (prefers-reduced-motion:reduce){.rlevel i{transition:none}}
+#tRhythm [hidden]{display:none}

@@ -3,7 +3,7 @@
 // ПІСЛЯ КОЖНОГО ОНОВЛЕННЯ САЙТУ збільшіть VERSION (наприклад, 1 → 2).
 // Тоді телефон побачить нову версію і покаже кнопку «Оновити».
 // Якщо додали новий файл — допишіть його в ASSETS.
-const VERSION = 5;
+const VERSION = 6;
 const PREFIX = "gt-";
 const CACHE = PREFIX + "v" + VERSION;
 
@@ -31,6 +31,8 @@ const ASSETS = [
   "js/core/chroma.js",
   "js/core/denoise.js",
   "js/core/dom.js",
+  "js/core/onset.js",
+  "js/core/onset-worklet.js",
   "js/core/pitch.js",
   "js/core/pwa.js",
   "js/core/state.js",
