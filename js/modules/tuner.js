@@ -1,9 +1,10 @@
 // Розділ «Тюнер». Слухає спільний мікрофон із core/pitch.js.
 // Калібрування й чутливість змінюють поріг тиші в pitch.js, тож діють і на Тренажер нот.
+// Тут же вмикається фільтр шуму (core/denoise.js) і видно, який фоновий шум він зараз чує.
 // Кнопки вмикання немає: мікрофон вмикається, коли відкрито вкладку «Тюнер», і
 // вимикається, коли з неї йдуть (якщо його вмикав саме тюнер).
 import {$} from "../core/dom.js";
-import {onPitch, onStatus, onLevel, startMic, stopMic, isListening, gate, getSens, setSens, getCal, calibrate} from "../core/pitch.js";
+import {onPitch, onStatus, onLevel, startMic, stopMic, isListening, gate, getSens, setSens, getCal, calibrate, pitchGate, filterOn, setFilter, noiseLevel} from "../core/pitch.js";
 
 // Стрій шестиструнної гітари: MIDI-ноти від 6-ї (товстої) до 1-ї струни.
 const TUNINGS = [
@@ -41,6 +42,8 @@ const html = `
 <h3 class="th">Чутливість мікрофона</h3>
 <p class="msg" id="tcalmsg"></p>
 <div class="tlevel" aria-hidden="true"><i id="tlvl"></i><b id="tgate"></b></div>
+<label class="tchk"><input type="checkbox" id="tnf"> Фільтр шуму</label>
+<p class="msg" id="tnoise" style="min-height:1.2em;margin:0 0 8px"></p>
 <label class="tsens">Чутливість <input type="range" id="tsens" min="-5" max="5" step="1" aria-label="Чутливість мікрофона"></label>
 <p><button class="btn ghost" id="tcal">Калібрувати</button></p>
 </div>
@@ -60,11 +63,19 @@ let strs, calLevels = null, calTimer = 0, own = false, shown = false;
 // Індикатор: від −70 до 0 дБ. Риска — поріг: тихіші звуки тюнер ігнорує.
 function db(v) { return 20 * Math.log10(Math.max(v, 1e-4)); }
 function pos(v) { return Math.max(0, Math.min(100, (db(v) + 70) / 70 * 100)); }
-function drawGate() { $("tgate").style.left = pos(gate()) + "%"; }
+function drawGate() { $("tgate").style.left = pos(pitchGate()) + "%"; }
+/** Підпис під перемикачем фільтра: що він робить і який фоновий шум чує зараз. */
+function showNoise() {
+  const n = noiseLevel();
+  $("tnoise").textContent = !filterOn()
+    ? "Вимкнено: тюнер реагує на будь-який звук, гучніший за риску."
+    : "Прибирає гул, стукіт і шипіння, не зважає на звуки без чіткої висоти і сам піднімає поріг, коли в кімнаті гучніше." +
+      (isListening() && n > 0 ? " Фоновий шум зараз: " + Math.round(db(n)) + " дБ." : "");
+}
 function showCal() {
   const c = getCal();
   $("tcalmsg").textContent = c.gate
-    ? "Відкалібровано: шум " + Math.round(db(c.noise)) + " дБ. Зелене — рівень звуку; тюнер реагує, лише коли він правіше червоної риски."
+    ? "Відкалібровано: шум " + Math.round(db(filterOn() && c.fnoise ? c.fnoise : c.noise)) + " дБ. Зелене — рівень звуку; тюнер реагує, лише коли він правіше червоної риски."
     : "Якщо тюнер ловить шум або не чує тиху струну, відкалібруйте: 2 секунди тиші. Зелене — рівень звуку; тюнер реагує, лише коли він правіше червоної риски.";
   drawGate();
 }
@@ -83,9 +94,10 @@ function startCal() {
 }
 
 function finishCal() {
-  const a = calLevels.slice().sort((x, y) => x - y); calLevels = null; $("tcal").disabled = false;
+  const a = calLevels; calLevels = null; $("tcal").disabled = false;
   if (a.length < 5) { $("tcalmsg").textContent = "Не вдалося послухати мікрофон. Спробуйте ще раз."; return; }
-  calibrate(a[Math.floor(a.length * 0.9)]);
+  const q = k => { const v = a.map(x => x[k]).sort((x, y) => x - y); return v[Math.floor(v.length * 0.9)]; };
+  calibrate(q(1), q(0)); // без фільтра (для акордів) і після фільтра (для визначення висоти)
   $("tsens").value = 0; showCal();
 }
 
@@ -135,11 +147,17 @@ function init() {
     $("hz").textContent = STATUS_TEXT[st](detail);
   });
   $("micBtn").onclick = () => { own = true; startMic(); };
-  onLevel(v => { $("tlvl").style.width = pos(v) + "%"; if (calLevels) calLevels.push(v); });
+  let nl = 0;
+  onLevel((v, raw) => {
+    $("tlvl").style.width = pos(v) + "%"; if (calLevels) calLevels.push([v, raw]);
+    if (filterOn()) { drawGate(); if (++nl % 11 === 0) showNoise(); } // поріг рухається разом із шумом
+  });
+  $("tnf").checked = filterOn();
+  $("tnf").onchange = function () { setFilter(this.checked); showCal(); showNoise(); };
   $("tsens").value = getSens();
   $("tsens").oninput = function () { setSens(+this.value); drawGate(); };
   $("tcal").onclick = startCal;
-  showCal();
+  showCal(); showNoise();
 }
 
 /** Вкладку відкрили: вмикаємо мікрофон (якщо його ще не вмикав тренажер). */
