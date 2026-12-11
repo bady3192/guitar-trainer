@@ -4,7 +4,8 @@
 // (того самого, що й Тюнер), і за потреби сам його вмикає.
 import {$} from "../core/dom.js";
 import {S, mark, onStateReplaced} from "../core/state.js";
-import {onPitch, startMic, stopMic, isListening} from "../core/pitch.js";
+import {onPitch, onSpectrum, gate as micGate, startMic, stopMic, isListening} from "../core/pitch.js";
+import {onsetDetector, attackGate} from "../core/attack.js";
 import {noteOk, noteBad} from "../core/stats.js";
 import rhythm from "./rhythm.js";
 import {SCALES, POSITIONS, ROMAN, SHIFTS, scaleNotes, shiftNotes, scaleKey, shiftKey, PENTATONICS, STRING_NAMES, PC_NAMES, LEVELS, EX_LEN, NEW_SHARE, UNLOCK_STARS} from "../data/trainer.js";
@@ -26,7 +27,7 @@ const html = `
 <p><button class="btn" id="nstart">Старт</button> <button class="btn ghost" id="nskip">Спочатку</button> <button class="btn ghost" id="nh">Підказка</button></p>
 </div>
 </div>
-<p class="msg">Гітарні ноти записують на октаву вище, ніж вони звучать. Зелені ноти вже зіграні, жовта — та, яку грати зараз, сірі — наступні. Якщо зіграти не ту ноту, вона стане червоною. У вправі 100 нот. Рахунок залежить від швидкості (до 100 балів за ноту, найбільше — якщо зіграти за 1,5 с) і помилок (−30 за кожну). Наступна вправа відкривається, коли маєте 3 зірки. На рівні 2 («Ноти на всьому грифі») нота має бути саме в тій октаві, що записана. Мікрофон чує висоту звуку, але не струну, тож грайте в зоні чи «в іншому місці» самі: підказка покаже, де саме. Гами (усі 12 мажорних і 12 мінорних) можна грати в позиціях I–VII: номер позиції — лад, на якому стоїть 1-й палець, кожен палець грає свій лад. Гама грається від нижньої тоніки вгору до найвищої ноти, униз до найнижчої і назад до тоніки. У «Переходах» гама йде вгору в нижчій позиції, після 3-ї струни переходить у вищу, а вниз — назад. Лад і струну кожної ноти видно в підказці. У пентатоніці грайте ноти по порядку, зліва направо.</p>
+<p class="msg">Гітарні ноти записують на октаву вище, ніж вони звучать. Зелені ноти вже зіграні, жовта — та, яку грати зараз, сірі — наступні. Якщо зіграти не ту ноту, вона стане червоною. Кожну ноту треба зіграти окремим ударом: якщо та сама нота йде кілька разів підряд (навіть у різних октавах), одна довга нота зарахується лише раз. У вправі 100 нот. Рахунок залежить від швидкості (до 100 балів за ноту, найбільше — якщо зіграти за 1,5 с) і помилок (−30 за кожну). Наступна вправа відкривається, коли маєте 3 зірки. На рівні 2 («Ноти на всьому грифі») нота має бути саме в тій октаві, що записана. Мікрофон чує висоту звуку, але не струну, тож грайте в зоні чи «в іншому місці» самі: підказка покаже, де саме. Гами (усі 12 мажорних і 12 мінорних) можна грати в позиціях I–VII: номер позиції — лад, на якому стоїть 1-й палець, кожен палець грає свій лад. Гама грається від нижньої тоніки вгору до найвищої ноти, униз до найнижчої і назад до тоніки. У «Переходах» гама йде вгору в нижчій позиції, після 3-ї струни переходить у вищу, а вниз — назад. Лад і струну кожної ноти видно в підказці. У пентатоніці грайте ноти по порядку, зліва направо.</p>
 </div>
 <div id="tRhythm" hidden>${rhythm.html}</div>`;
 
@@ -43,6 +44,10 @@ let view = "levels", L = 0, C = 0, E = 0, exSeq = [], pos = 0, errs = 0, score =
 let wm = -1, wh = 0, bad = 0, badT = 0, last = -1;
 // Вправа з уроку «Теорії» (див. practice()): {title, notes | scale, key, len, back, ex}
 let pract = null;
+// Нова атака: ту саму ноту (і її квінту), яку ще може давати дзвінка струна, зараховуємо лише після нового удару
+// held — у цьому кадрі нота підійшла, але чекала удару (якщо удар почуємо в цьому ж кадрі, кадр зараховується)
+const onsets = onsetDetector(), att = attackGate();
+let held = false;
 
 /* ---------- Нота: {s: ступінь (октава×7 + До..Сі), a: −1/0/1 знак, c: "g" ключ, k: ключові знаки} ---------- */
 const SEMI = [0, 2, 4, 5, 7, 9, 11], LNAMES = ["До", "Ре", "Мі", "Фа", "Соль", "Ля", "Сі"];
@@ -326,7 +331,7 @@ function endEx() {
 function clearBad() { bad = 0; clearTimeout(badT); wm = -1; wh = 0; }
 
 function setSeq() {
-  clearBad(); last = -1;
+  clearBad(); last = -1; att.reset();
   if (mode === "n") {
     makeEx(); buildN(); $("nres").hidden = true;
   } else if (mode === "s" || mode === "x") { makeScale(); buildN(); $("nres").hidden = true; }
@@ -355,7 +360,7 @@ function checkWrong(f, it) {
 }
 /** Правильно зіграна поточна нота. */
 function correct(it) {
-  hold = 0; clearBad(); last = sMidi(it); S.notes = (S.notes || 0) + 1; mark();
+  hold = 0; clearBad(); last = sMidi(it); att.accept(last); S.notes = (S.notes || 0) + 1; mark();
   if (running()) {
     const now = performance.now(), t = (now - t0) / 1000; t0 = now; times.push(t); score += notePts(t); noteOk(nameOf(it), t);
     pos++; if (pos >= exSeq.length) endEx(); else { buildN(); refresh(); }
@@ -365,12 +370,16 @@ function correct(it) {
 
 /** Викликається спільним мікрофоном кожні 90 мс. */
 function handlePitch(f) {
+  att.pitch(f > 0 ? midiOf(f) : -1); held = false;
   if (!non || done || !(f > 0) || (mode === "n" && view !== "play")) return;
   const it = seq[idx], cents = 1200 * Math.log(f / (440 * Math.pow(2, (sMidi(it) - 69) / 12))) / Math.LN2;
   // у «Нотах» підходить та сама нота в будь-якій октаві; на грифі (рівень 2) і в гамах — саме ця
   const ok = mode === "n" && !it.exact ? (((cents % 1200) + 1200) % 1200 < 35 || ((cents % 1200) + 1200) % 1200 > 1165) : Math.abs(cents) < 35;
-  hold = ok ? hold + 1 : 0;
-  if (!ok) { checkWrong(f, it); return; }
+  if (!ok) { hold = 0; checkWrong(f, it); return; }
+  // струна попередньої ноти ще дзвенить і може звучати як ця нота (та сама в іншій октаві чи квінта):
+  // чекаємо нового удару
+  if (!att.allows(sMidi(it))) { hold = 0; held = true; return; }
+  hold++;
   if (hold >= 3) correct(it);
 }
 
@@ -439,6 +448,8 @@ function init() {
   onStateReplaced(() => { if (mode === "n" && view !== "play") render(); });
   $("nh").onclick = () => { hint = !hint; showHint(); };
   onPitch(handlePitch);
+  // спектр приходить у тому ж кадрі після висоти: удар, почутий зараз, відкриває і цей кадр
+  onSpectrum((db, sr, n, level) => { if (onsets.step(db, sr, n, level, micGate())) { att.onset(); if (held) hold = 1; } held = false; });
   fillSelect(); styleModes(); if (mode !== "n") setSeq();
 }
 
