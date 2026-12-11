@@ -1,0 +1,20 @@
+{
+  "name": "Гітарний тренажер",
+  "short_name": "Гітара",
+  "description": "Тюнер, метроном, акорди, тренажер нот і ритму, теорія з тестами.",
+  "lang": "uk",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f2a2e",
+  "theme_color": "#0f2a2e",
+  "categories": ["education", "music"],
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

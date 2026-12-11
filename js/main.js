@@ -2,6 +2,7 @@
 import {$} from "./core/dom.js";
 import {initTabs} from "./core/tabs.js";
 import {initWakeLock} from "./core/wakelock.js";
+import {initPWA} from "./core/pwa.js";
 import tuner from "./modules/tuner.js";
 import metronome from "./modules/metronome.js";
 import chords from "./modules/chords.js";
@@ -26,6 +27,7 @@ initTabs(MODULES, START.id);
 MODULES.forEach(m => m.init && m.init());
 if (START.onShow) START.onShow(); // стартова вкладка відкрита одразу
 initWakeLock(); // екран не гасне, поки застосунок відкритий
+initPWA(); // офлайн-режим, встановлення на екран, кнопка «Оновити»
 
 // Хмарна синхронізація вантажиться окремо: якщо Firebase недоступний
 // (немає інтернету), решта застосунку все одно працює.

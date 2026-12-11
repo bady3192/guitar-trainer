@@ -20,3 +20,6 @@ section{display:none}section.on{display:block}
 .big{font:700 72px/1 Georgia,serif;text-align:center;margin:8px 0}
 .center{text-align:center}
 p.msg{color:var(--mute);font-size:14px}
+/* Плашка «Є нова версія» (js/core/pwa.js) */
+#upd{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(64px + env(safe-area-inset-bottom,0px));width:calc(100% - 32px);max-width:528px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px 10px 16px;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:6}
+#upd .btn{padding:8px 14px}
