@@ -10,8 +10,8 @@
 // «повторити» — "r". Суворість перевірки удару й темп — на пристрої: localStorage "gt1-ccal", "gt1-ctempo".
 import {$} from "../core/dom.js";
 import {S, mark, save} from "../core/state.js";
-import {onPitch, onLevel, onSpectrum, startMic, stopMic, isListening, gate} from "../core/pitch.js";
-import {chroma, matchChord, chordNotes, chordPcs, STRICT_NAMES, STRICT_DEF} from "../core/chroma.js";
+import {onSpectrum, startMic, stopMic, isListening, gate} from "../core/pitch.js";
+import {chroma, matchChord, chordNotes, chordPcs, arpDetector, STRICT_NAMES, STRICT_DEF} from "../core/chroma.js";
 import {chordHit} from "../core/stats.js";
 import {CHORDS, chordBy} from "../data/chords.js";
 import {chordSvg} from "../core/chordsvg.js";
@@ -45,13 +45,13 @@ export const html = `
 </div>
 </div>`;
 
-const HELP_C = "Етап 1: " + REPS + " разів переберіть струни акорду по одній, від товстої до тонкої (струни з × не грайте). Струна зарахована, якщо перша почута нота правильна; не та нота — помилка, грайте струну ще раз. Етап 2: " + STRUMS + " ударів по всіх струнах, з паузою між ударами. Удар зарахований, якщо звучать усі ноти акорду і майже немає сторонніх. Точність — середнє двох етапів: від " + LEARN + "% акорд вивчено, менше — «повторити». Стовпчики внизу показують, які ноти чує мікрофон (жовті — ноти акорду). Якщо правильні удари не зараховуються, зменште суворість; якщо зараховуються й неправильні — збільште. Гітара має бути налаштована у стандартний стрій. Якщо мікрофон не чує тихих звуків, змініть чутливість у «Тюнері».";
+const HELP_C = "Етап 1: " + REPS + " разів переберіть струни акорду по одній, від товстої до тонкої (струни з × не грайте). Грайте у зручному темпі й не глушіть струни: попередні можуть звучати далі. Струна зарахована, якщо після удару з’явилась її нота; не та нота — помилка, грайте струну ще раз. Етап 2: " + STRUMS + " ударів по всіх струнах, з паузою між ударами. Удар зарахований, якщо звучать усі ноти акорду і майже немає сторонніх. Точність — середнє двох етапів: від " + LEARN + "% акорд вивчено, менше — «повторити». Стовпчики внизу показують, які ноти чує мікрофон (жовті — ноти акорду). Якщо правильні удари не зараховуються, зменште суворість; якщо зараховуються й неправильні — збільште. Гітара має бути налаштована у стандартний стрій. Якщо мікрофон не чує тихих звуків, змініть чутливість у «Тюнері».";
 const HELP_P = "Грайте акорди по черзі, " + PASSES + " проходи. Без темпу наступний акорд з’являється після правильного удару. З темпом лунає клік, спершу 4 долі відліку, далі кожен акорд звучить один такт (4 долі): вдарте його на початку такту. Акорд зарахований, якщо він прозвучав правильно у своєму такті (або без темпу — з першого удару). Точність — частка зарахованих акордів, від " + LEARN + "% послідовність вивчено. Суворість перевірки — як у тренажері акорду.";
 
-let item = null, onBack = null, run = false, own = false, stage = 0, lv = 0, plv = 0;
-// етап 1: notes — струни акорду; rep — повтор; si — яка струна; armed — чи можна приймати ноту (після нового звуку);
-// lastM — прийнята нота; hold/wHold — кадри правильної/неправильної ноти; slotErr — чи була помилка на цій струні
-let notes = [], rep = 0, si = 0, armed = true, lastM = -1, hold = 0, wHold = 0, wM = -1, slotErr = false, s1ok = 0, s1bad = 0;
+let item = null, onBack = null, run = false, own = false, stage = 0;
+// етап 1: notes — струни акорду; rep — повтор; si — яка струна; slotErr — чи була помилка на цій струні
+let notes = [], rep = 0, si = 0, slotErr = false, s1ok = 0, s1bad = 0;
+const arp = arpDetector();
 // етап 2 і послідовність: hist — останні рівні (для пошуку удару), lastOn — час останнього удару, pend — оцінка удару
 let hist = [], lastOn = 0, pend = null, s2ok = 0, s2bad = 0, strums = 0;
 // послідовність: seq — назви акордів, pos — поточний, slot — стан кожного (1 ок, −1 помилка), tempo-режим: mac (клік), t0, beat
@@ -89,7 +89,7 @@ function head() {
 
 function reset() {
   stage = item.kind === "c" ? 1 : 3; rep = 0; si = 0; s1ok = s1bad = 0; s2ok = s2bad = 0; strums = 0; slotErr = false;
-  armed = true; lastM = -1; hold = wHold = 0; pend = null;
+  pend = null; arp.reset();
   if (item.kind === "c") notes = chordNotes(item.f);
   else { seq = []; for (let i = 0; i < PASSES; i++) seq = seq.concat(item.p.ch); pos = 0; slot = seq.map(() => 0); }
   draw(); msg("Натисніть «Старт» і грайте"); meter(null);
@@ -136,7 +136,7 @@ function start() {
   if (stage === 0 || !$("ctRes").hidden) reset();
   $("ctRes").hidden = true;
   run = true; $("ctStart").textContent = "Стоп"; mark();
-  hist = []; lastOn = 0; pend = null; armed = true;
+  hist = []; lastOn = 0; pend = null; arp.reset();
   if (!isListening()) { own = true; startMic(); setTimeout(() => { if (run && !isListening()) msg("Мікрофон недоступний — перевірте дозвіл у браузері", "bad"); }, 1500); }
   if (stage === 3 && tempo) startClick();
   prompt(); draw();
@@ -155,29 +155,20 @@ function prompt() {
 }
 
 /* ---------- Етап 1: перебір ---------- */
-// Визначення висоти іноді помиляється на октаву (або видає ноту, нижчу за 6-ту струну), тому:
-// ноти нижче Мі великої октави ігноруємо, правильною вважаємо ту саму ноту ±октава,
-// а нову ноту приймаємо лише після нового звуку: тиші, різкого росту гучності або зміни ноти
-// (не октавної: згасаюча струна може «перескакувати» на октаву нижче).
-function handlePitch(f) {
-  if (!run || stage !== 1) return;
-  const jump = lv > 1.3 * plv; plv = lv;
-  if (f < 0) { armed = true; hold = wHold = 0; return; }
-  const m = Math.round(69 + 12 * Math.log2(f / 440)), t = notes[si].m;
-  if (m < 40) return;
-  if (jump || lastM < 0 || m % 12 !== lastM % 12) armed = true;
-  if (!armed) return;
-  if (m === t || Math.abs(m - t) === 12) {
-    if (++hold >= 2) { hold = wHold = 0; lastM = m; armed = false; doneString(!slotErr); }
+// Струни перевіряємо за спектром (core/chroma.js, arpDetector): після кожного удару шукаємо ноту,
+// яка з'явилась, — попередні струни можуть дзвеніти далі, темп будь-який (від ~0,3 с між струнами).
+// Правильною вважаємо ту саму ноту в будь-якій октаві (ноти акорду часто повторюються октавами).
+// Нота поза акордом — помилка: струна зарахується, але не з першої спроби.
+function handleArp(db, sr, n, level) {
+  const r = arp.step(db, sr, n, level, notes, si, gate());
+  if (!r) return;
+  if (r.wrong !== undefined) {
+    if (!slotErr) { slotErr = true; draw(); }
+    msg("Не та нота: чую " + PC_NAMES[r.wrong] + ", а треба " + noteName(notes[si].m) + " (" + place(notes[si]) + ")", "bad");
     return;
   }
-  // ноти інших струн акорду можуть ще звучати — помилкою вважаємо лише ноту, якої в акорді немає
-  if (notes.some(n => n.m === m || Math.abs(n.m - m) === 12)) { wHold = 0; return; }
-  if (m === wM) wHold++; else { wM = m; wHold = 1; }
-  if (wHold >= 3 && !slotErr) {
-    slotErr = true; draw();
-    msg("Не та нота: чую " + noteName(m) + ", а треба " + noteName(t) + " (" + place(notes[si]) + ")", "bad");
-  }
+  if (r.skip) doneString(false); // струну si не почули, а наступна вже звучить — si рахуємо як помилку
+  doneString(!slotErr);
 }
 function doneString(ok) {
   if (ok) s1ok++; else s1bad++;
@@ -194,6 +185,7 @@ function pc(a, b) { return a + b ? Math.round(100 * a / (a + b)) : 0; }
 // Удар — різкий ріст гучності (у 1,6 раза від найтихішого з трьох попередніх кадрів, вище порогу тиші).
 // Акорд оцінюємо через 270–450 мс після удару (вікно спектра ~0,35 с тоді заповнене самим акордом).
 function handleSpec(db, sr, n, level) {
+  if (run && stage === 1) { meter(level > gate() ? chroma(db, sr, n) : null, chordPcs(item.f)); handleArp(db, sr, n, level); return; }
   if (!run || (stage !== 2 && stage !== 3)) return;
   const now = performance.now(), mn = hist.length ? Math.min(...hist) : 1;
   hist.push(level); if (hist.length > 3) hist.shift();
@@ -324,7 +316,5 @@ export function init() {
   $("ctStart").onclick = () => (run ? stop() : start());
   $("ctSkip").onclick = skip;
   $("ctBack").onclick = () => { close(); if (onBack) onBack(); };
-  onLevel(v => { lv = v; });
-  onPitch(handlePitch);
   onSpectrum(handleSpec);
 }

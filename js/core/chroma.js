@@ -95,3 +95,74 @@ export function chordNotes(f) {
 }
 /** Класи нот акорду (без повторів). */
 export function chordPcs(f) { return [...new Set(chordNotes(f).map(n => n.m % 12))]; }
+
+/* ---------- Перебір по струнах (етап 1 тренажера акорду) ----------
+ * Коли струни грають по одній, попередні струни ще звучать, і визначення однієї висоти (pitch.js)
+ * часто чує не нову струну, а гучнішу стару. Тому шукаємо в спектрі, що саме ЗРОСЛО після удару:
+ *   1) удар — середній ріст спектра 75–4000 Гц щодо двох попередніх кадрів (кадри кожні 90 мс)
+ *      не менший за ARP.flux дБ: атака нової струни видна на всіх частотах;
+ *   2) у наступних двох кадрах (вікно спектра ~0,34 с уже заповнене новою нотою) рахуємо приріст амплітуди
+ *      кожної ноти відносно кадрів ДО удару, з її обертонами 2…4 (основний тон низьких струн у телефона слабкий);
+ *   3) нову ноту шукаємо за класом (без октави): так ловимо і ту, що вже звучала октавою на іншій
+ *      струні (D4 після відкритої D3), — її власна смуга росте мало, а обертони помітно.
+ * Струна зіграна, якщо її нота зросла найбільше або майже найбільше (ARP.near) і досить сильно (ARP.min).
+ * Помилка — найбільше зросла сильна нота, якої в акорді немає (ARP.wrong), помітно сильніша за ноти акорду (ARP.clear). Ноти акорду з інших струн
+ * не рахуються ні так, ні так. */
+export const ARP = {flux: 2, min: 25, near: 0.7, wrong: 40, clear: 1.5};
+function band(db, bw, m) {
+  const f = 440 * Math.pow(2, (m - 69) / 12), c = Math.round(f / bw);
+  const a = Math.min(c - 1, Math.floor(f * Math.pow(2, -0.45 / 12) / bw)), b = Math.max(c + 1, Math.ceil(f * Math.pow(2, 0.45 / 12) / bw));
+  let v = -Infinity; for (let i = Math.max(1, a); i <= Math.min(db.length - 1, b); i++) if (db[i] > v) v = db[i];
+  return v;
+}
+/** Наскільки зросла кожна з 12 нот (клас ноти, без октави) у спектрі cur відносно base:
+ *  приріст амплітуди (не дБ: шум атаки в тихих смугах дає великий ріст у дБ, але малу амплітуду)
+ *  з обертонами 2…4, у частках найсильнішого піка (×100). */
+export function newNotes(cur, base, bw) {
+  let top = -Infinity; const i0 = Math.ceil(75 / bw), i1 = Math.floor(1000 / bw);
+  for (let i = i0; i <= i1; i++) if (cur[i] > top) top = cur[i];
+  const r = m => Math.max(0, Math.pow(10, (band(cur, bw, m) - top) / 20) - Math.pow(10, (band(base, bw, m) - top) / 20));
+  const pc = new Array(12).fill(0);
+  for (let m = 40; m <= 84; m++) {
+    let s = 0;
+    for (let h = 1; h <= 4; h++) { const x = m + 12 * Math.log2(h); if (440 * Math.pow(2, (x - 69) / 12) > 1500) break; s += r(x) / h; }
+    if (100 * s > pc[m % 12]) pc[m % 12] = 100 * s;
+  }
+  return pc;
+}
+/** Детектор перебору. step(db, sr, fft, level, notes, si, gate) — кожен кадр спектра:
+ *  notes — [{m}] ноти акорду за порядком струн, si — яку струну чекаємо, gate — поріг тиші.
+ *  Повертає null, {hit: si, pc} (струна зіграна), {hit: si + 1, skip: true, pc} (струну si не розчули,
+ *  а наступна прозвучала чітко) або {wrong: клас ноти 0…11, pc} (нота поза акордом);
+ *  pc — ріст 12 нот (для підказок). */
+export function arpDetector() {
+  const hist = []; let n = 0, on = -9, base = null, hitN = -9;
+  return {
+    reset() { hist.length = 0; on = -9; base = null; hitN = -9; },
+    step(db, sr, fft, level, notes, si, gateLv = 0) {
+      const bw = sr / fft, i0 = Math.ceil(75 / bw), i2 = Math.min(db.length - 1, Math.floor(4000 / bw));
+      n++; const cur = db.slice(0, i2 + 1); hist.push(cur); if (hist.length > 3) hist.shift();
+      if (hist.length < 3) return null;
+      const p1 = hist[0], p2 = hist[1];
+      let fl = 0; for (let i = i0; i <= i2; i++) fl += Math.max(0, cur[i] - Math.max(p1[i], p2[i]));
+      fl /= i2 - i0 + 1;
+      if (level < gateLv) { base = null; return null; }
+      if (fl >= ARP.flux && (!base || n - on > 1)) { // новий удар: запам'ятовуємо спектр до нього
+        on = n; base = new Float32Array(p1.length); for (let i = 0; i < p1.length; i++) base[i] = Math.max(p1[i], p2[i]);
+        return null;
+      }
+      if (!base || n - on > 2) { base = null; return null; }
+      const pc = newNotes(cur, base, bw), pcs = notes.map(x => x.m % 12), t = notes[si].m % 12;
+      let b = 0; for (let k = 1; k < 12; k++) if (pc[k] > pc[b]) b = k;
+      if (pc[t] >= ARP.min && pc[t] >= ARP.near * pc[b]) { base = null; hitN = n; return {hit: si, pc}; }
+      // струну si мікрофон не розчув (тихо зіграна), а наступна прозвучала чітко — не застрягаємо на si
+      if (si + 1 < notes.length) {
+        const t2 = notes[si + 1].m % 12;
+        if (t2 !== t && t2 === b && pc[b] >= ARP.wrong && pc[b] >= ARP.clear * pc[t]) { base = null; hitN = n; return {hit: si + 1, skip: true, pc}; }
+      }
+      const inChord = Math.max(...pcs.map(k => pc[k]));
+      if (!pcs.includes(b) && pc[b] >= ARP.wrong && pc[b] >= ARP.clear * inChord && n - on === 2) { base = null; return {wrong: b, pc}; }
+      return null;
+    }
+  };
+}
