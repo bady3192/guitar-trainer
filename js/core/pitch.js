@@ -16,7 +16,7 @@
 //   Спектр і рівень для акордів (onSpectrum) — без фільтра, як і поріг gate(): перевірку акордів фільтр не змінює.
 //   Для визначення висоти — свій поріг pitchGate(): калібрування після фільтра + адаптивний шум.
 import {mark} from "./state.js";
-import {connectFilter, noiseFloor, adaptiveGate, needClarity} from "./denoise.js";
+import {connectFilter, noiseFloor, adaptiveGate, needClarity, NF} from "./denoise.js";
 
 const pitchListeners = [], statusListeners = [], levelListeners = [], specListeners = [];
 export const SPEC_FFT = 16384;
@@ -41,17 +41,25 @@ export function setFilter(on) { tcal.nf = !!on; saveCal(); floor.reset(); if (st
 /** Поточний фоновий шум (RMS) за адаптивною оцінкою, 0 — ще невідомо. */
 export function noiseLevel() { return floor.get(); }
 /** Поріг тиші для визначення висоти: калібрований, піднятий до рівня фонового шуму (якщо фільтр увімкнено). */
-export function pitchGate() { return filterOn() ? adaptiveGate(fgate(), floor.get()) : gate(); }
+export function pitchGate() { return filterOn() ? adaptiveGate(fgate(), floor.get(), NF.snrLo, sigLimit()) : gate(); }
 /** Калібрований поріг для сигналу після фільтра (з урахуванням чутливості). Без калібрування — як gate(). */
 function fgate() { return tcal.fgate ? tcal.fgate * Math.pow(2, -(tcal.sens || 0) / 2.5) : gate(); }
-const calGate = noise => Math.max(0.003, Math.min(0.08, noise * 3));
-/** Калібрування: noise — типова гучність тиші (RMS) без фільтра, fnoise — після фільтра шуму.
- *  Поріг ставимо втричі вище, але в розумних межах. */
-export function calibrate(noise, fnoise) {
-  tcal.noise = noise; tcal.gate = calGate(noise);
-  if (fnoise >= 0) { tcal.fnoise = fnoise; tcal.fgate = calGate(fnoise); }
+const calGate = (noise, lo) => Math.max(lo, Math.min(0.08, noise * 3));
+/** Калібрування: noise — типова гучність тиші (RMS) без фільтра, fnoise — після фільтра шуму;
+ *  sig/rsig — гучність тихої частини звучання струни (після фільтра / без нього), 0 — струну не почули.
+ *  Поріг ставимо втричі вище за шум, але в розумних межах і не вище за половину звуку струни. */
+export function calibrate(noise, fnoise, sig = 0, rsig = 0) {
+  tcal.noise = noise; tcal.gate = calGate(noise, 0.003);
+  if (rsig > 0) tcal.gate = Math.min(tcal.gate, Math.max(rsig / 2, noise * 1.3));
+  if (fnoise >= 0) {
+    tcal.fnoise = fnoise; tcal.fgate = calGate(fnoise, 0.001);
+    if (sig > 0) tcal.fgate = Math.min(tcal.fgate, Math.max(sig / 2, fnoise * 1.3));
+  }
+  tcal.fsig = sig > 0 ? sig : undefined;
   tcal.sens = 0; tcal.t = Date.now(); saveCal();
 }
+/** Межа, вище за яку адаптивний поріг не піднімається: половина почутої при калібруванні струни. */
+function sigLimit() { return tcal.fsig ? tcal.fsig / 2 * Math.pow(2, -(tcal.sens || 0) / 2.5) : Infinity; }
 
 export function onPitch(fn) { pitchListeners.push(fn); }
 export function onLevel(fn) { levelListeners.push(fn); }
@@ -95,19 +103,84 @@ export function detect(b, sr, g = GATE, minClar = 0) {
   return sr / T;
 }
 
+/** Рішення по одному кадру (90 мс): частота ноти або -1. b — кадр після фільтра (якщо він увімкнений),
+ *  lv/raw — гучність після фільтра й без нього. Окремо від tick(), щоб перевіряти без браузера. */
+export function frame(b, sr, lv, raw) {
+  if (calRun) return calFrame(b, sr, lv, raw);
+  if (!filterOn()) return lv < gate() ? -1 : detect(b, sr, 0);
+  const g = fgate(), lim = sigLimit(), cl = needClarity(lv, g, floor.get(), lim);
+  let f = -1;
+  if (cl >= 0) f = detect(b, sr, 0, 0); else clarity = 0;
+  const cv = clarity;
+  if (f > 0 && cv < cl) f = -1;
+  // Шум оцінюємо лише за кадрами без тону. Струна, що дзвенить довго (і сусідні струни, що відгукуються),
+  // дає кадри з помітною чистотою, але нижчою за потрібну — раніше вони вважалися шумом і піднімали поріг,
+  // доки тюнер не переставав чути саму струну.
+  floor.update(lv, f > 0 || cv >= CAL.tone);
+  return f;
+}
+
 function tick() {
   an.getFloatTimeDomainData(buf);
   const lv = rms(buf);
   let raw = lv; if (fout !== src) { anR.getFloatTimeDomainData(bufR); raw = rms(bufR); }
   levelListeners.forEach(fn => fn(lv, raw));
-  let f;
-  if (filterOn()) {
-    const cl = needClarity(lv, fgate(), floor.get());
-    f = cl < 0 ? -1 : detect(buf, ac.sampleRate, 0, cl);
-    floor.update(lv, f > 0);
-  } else f = lv < gate() ? -1 : detect(buf, ac.sampleRate, 0);
+  const f = frame(buf, ac.sampleRate, lv, raw);
   pitchListeners.forEach(fn => fn(f));
   if (specListeners.length) { an2.getFloatFrequencyData(spec); specListeners.forEach(fn => fn(spec, ac.sampleRate, SPEC_FFT, raw)); }
+}
+
+// ---------- калібрування ----------
+// Два кроки: 1) тиша CAL.quiet кадрів — міряємо шум (якщо в цей час дзвенить струна, просимо її приглушити
+// й міряємо знову, бо інакше поріг ставав вищим за саму струну і тюнер її більше не чув);
+// 2) удар по струні — чекаємо до CAL.wait кадрів, доки струна прозвучить як нота, і ставимо поріг так,
+// щоб навіть затухаючу струну було чути (не вище за половину її тихої частини).
+// cb(стан, дані): "quiet" | "busy" (у тиші чути ноту) | "string" | "done" {f, noise, sig} | "nostring" {noise, peak}
+//   | "fail" (тиші так і не було — калібрування не змінено)
+export const CAL = {quiet: 22, wait: 111, need: 6, busyShare: 0.3, loud: 0.1, tone: 0.7, probe: 2};
+let calRun = null;
+/** Почати калібрування (мікрофон має слухати). */
+export function startCalibration(cb) { calRun = {ph: "quiet", a: [], cb, n: 0, busy: 0, tries: 0}; floor.reset(); cb("quiet"); }
+export function cancelCalibration() { calRun = null; }
+export function calibrating() { return !!calRun; }
+const qnt = (a, p) => { const v = a.slice().sort((x, y) => x - y); return v[Math.min(v.length - 1, Math.floor(v.length * p))]; };
+
+function calFrame(b, sr, lv, raw) {
+  const r = calRun;
+  let f = detect(b, sr, 0, 0); const cv = clarity;
+  if (!(f >= 55 && f <= 1200)) f = -1;
+  if (r.ph === "quiet") {
+    r.a.push({lv, raw, tone: f > 0 && cv >= CAL.tone});
+    if (r.a.length < CAL.quiet) return -1;
+    const a = r.a; r.a = [];
+    const quiet = a.filter(x => !x.tone);
+    // «тиша» гучніша за −20 дБ — це не шум кімнати, а гра (у мікрофона без автопідсилення шум набагато тихіший)
+    const loud = qnt(a.map(x => x.lv), 0.5) > CAL.loud, toned = a.length - quiet.length >= CAL.busyShare * a.length;
+    // дзвенить струна — просимо приглушити й міряємо ще раз; після 3 спроб (постійний гул) беремо кадри без тону
+    if (loud || (toned && (++r.busy < 3 || quiet.length < 5))) {
+      if (++r.tries >= 6) { calRun = null; r.cb("fail"); } else r.cb("busy");
+      return -1;
+    }
+    const use = quiet.length >= 5 ? quiet : a;
+    r.noise = qnt(use.map(x => x.lv), 0.9); r.rnoise = qnt(use.map(x => x.raw), 0.9);
+    r.probe = Math.max(0.0005, CAL.probe * r.noise); r.ph = "string"; r.peak = 0; r.n = 0;
+    r.cb("string"); return -1;
+  }
+  // крок 2: струна — звук помітно гучніший за шум і з чіткою висотою
+  r.peak = Math.max(r.peak, lv);
+  const note = f > 0 && cv >= NF.clar && lv >= r.probe;
+  if (note) r.a.push({lv, raw, f});
+  if (++r.n >= CAL.wait || (r.a.length >= CAL.need && !note) || r.a.length >= 3 * CAL.need) finishCal();
+  return note ? f : -1;
+}
+
+function finishCal() {
+  const r = calRun; calRun = null;
+  const ok = r.a.length >= CAL.need;
+  const sig = ok ? qnt(r.a.map(x => x.lv), 0.2) : 0, rsig = ok ? qnt(r.a.map(x => x.raw), 0.2) : 0;
+  calibrate(r.rnoise, r.noise, sig, rsig);
+  if (ok) r.cb("done", {f: qnt(r.a.map(x => x.f), 0.5), noise: r.noise, sig});
+  else r.cb("nostring", {noise: r.noise, peak: r.peak});
 }
 
 /** Під'єднати аналізатор висоти до мікрофона: через фільтр шуму або напряму. */
@@ -122,7 +195,7 @@ function wire() {
 export function stopMic() {
   starting = false; // якщо дозвіл ще не дали, мікрофон закриється одразу після нього
   if (!stream) return;
-  clearInterval(timer); stream.getTracks().forEach(t => t.stop()); stream = null; ac.close(); src = fout = null;
+  calRun = null; clearInterval(timer); stream.getTracks().forEach(t => t.stop()); stream = null; ac.close(); src = fout = null;
   status("off");
 }
 

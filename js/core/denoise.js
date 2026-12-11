@@ -83,10 +83,11 @@ export function noiseFloor() {
   };
 }
 
-/** Поріг тиші з урахуванням фонового шуму (у k разів вище за шум): не нижче за калібрований g, не вище за g × NF.cap. */
-export function adaptiveGate(g, noise, k = NF.snrLo) { return Math.max(g, Math.min(k * noise, NF.cap * g)); }
+/** Поріг тиші з урахуванням фонового шуму (у k разів вище за шум): не нижче за калібрований g,
+ *  не вище за g × NF.cap і за lim (половина струни, почутої при калібруванні). */
+export function adaptiveGate(g, noise, k = NF.snrLo, lim = Infinity) { return Math.max(g, Math.min(k * noise, NF.cap * g, lim)); }
 /** Яку чистоту тону вимагати від звуку з рівнем lv: що ближче до шуму, то вищу; -1 — тихіше за поріг (тиша). */
-export function needClarity(lv, g, noise) {
-  if (lv < adaptiveGate(g, noise, NF.snrLo)) return -1;
-  return lv < adaptiveGate(g, noise, NF.snr) ? NF.clarLo : NF.clar;
+export function needClarity(lv, g, noise, lim = Infinity) {
+  if (lv < adaptiveGate(g, noise, NF.snrLo, lim)) return -1;
+  return lv < adaptiveGate(g, noise, NF.snr, lim) ? NF.clarLo : NF.clar;
 }
