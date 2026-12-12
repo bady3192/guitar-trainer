@@ -21,3 +21,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 #parm{transform-box:view-box;transform-origin:60px 128px}
 #parm.rest{transition:transform .4s ease-out}
 @media (prefers-reduced-motion:reduce){#parm.rest{transition:none}}
+/* Затримка звуку */
+.mlag{display:block}
+.mlag input{margin-top:6px}
+#mlr:disabled{opacity:.45;cursor:default}

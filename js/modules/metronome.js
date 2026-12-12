@@ -1,6 +1,8 @@
 // Розділ «Метроном». Незалежний: має власний AudioContext.
 // Кількість долей у такті й вигляд кожної долі (натискання на кружечок: звичайна → акцент →
 // вимкнена) зберігаються на пристрої в localStorage "gt1-metro".
+// Затримка звуку (Bluetooth-навушники) — localStorage "gt1-metlag", мс, лише цей пристрій:
+// маятник і кружечки показуються на стільки пізніше, щоб збігатися зі звуком у навушниках.
 import {$} from "../core/dom.js";
 import {mark} from "../core/state.js";
 
@@ -20,6 +22,12 @@ const html = `
 <p class="msg" style="margin:0">Натисніть на кружечок, щоб змінити долю: звичайна → акцент → вимкнена</p>
 <p><button class="btn" id="mgo">Старт</button></p>
 </div>
+<div class="card">
+<h3 style="margin-top:0">Затримка звуку</h3>
+<p class="msg" style="margin-top:0">Для Bluetooth-навушників: звук у них запізнюється. Посуньте повзунок, доки маятник і кружечки не збігатимуться з клацанням.</p>
+<label class="mlag">Затримка: <b id="mlagv">0 мс</b> <input type="range" id="mlag" min="0" max="500" step="5" value="0" aria-label="Затримка звуку, мс"></label>
+<p style="margin-bottom:0"><button class="btn ghost" id="mlm" aria-label="Менше затримки">−</button> <button class="btn ghost" id="mlp" aria-label="Більше затримки">+</button> <button class="btn ghost" id="mlr">Скинути</button></p>
+</div>
 <p class="msg">Починайте повільно: 60–70 уд/хв. Прискорюйте темп, лише коли акорд звучить чисто.</p>`;
 
 const MIN = 40, MAX = 200, BMIN = 1, BMAX = 12;
@@ -28,6 +36,9 @@ const KEY = "gt1-metro", NAMES = ["вимкнена", "звичайна", "ак�
 let bpm = 80, run = false, mac, beat = 0, pos = 0, nextT = 0, mt, dots;
 let pattern = [2, 1, 1, 1];
 try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && Array.isArray(v.p) && v.p.length >= BMIN && v.p.length <= BMAX) pattern = v.p.map(x => [0, 1, 2].includes(x) ? x : 1); } catch (e) {}
+const LAGKEY = "gt1-metlag", LAGMAX = 500;
+let lag = 0; // затримка картинки відносно аудіо, секунди
+try { const v = +localStorage.getItem(LAGKEY); if (v > 0 && v <= LAGMAX) lag = v / 1000; } catch (e) {}
 function savePattern() { try { localStorage.setItem(KEY, JSON.stringify({p: pattern})); } catch (e) {} }
 
 // Маятник: кут рахується від часу аудіо, тож рух збігається з клацанням.
@@ -43,7 +54,7 @@ function setBpm(v) { bpm = Math.max(MIN, Math.min(MAX, v)); $("bpm").value = bpm
 
 function swing() {
   raf = requestAnimationFrame(swing);
-  const now = mac.currentTime;
+  const now = mac.currentTime - lag; // картинка відстає від аудіо на lag
   while (beats.length > 1 && beats[1].t <= now) beats.shift();
   const a = beats[0];
   if (!a || now < a.t) return;
@@ -66,7 +77,7 @@ function sched() {
     if (st) click(nextT, st === 2);
     beats.push({t: nextT, k: beat});
     const d = nextT - mac.currentTime;
-    setTimeout(() => { [].forEach.call(dots.children, (x, i) => x.classList.toggle("beat", i === b)); }, Math.max(0, d * 1000));
+    setTimeout(() => { [].forEach.call(dots.children, (x, i) => x.classList.toggle("beat", i === b)); }, Math.max(0, (d + lag) * 1000));
     nextT += 60 / bpm; beat++; pos = (b + 1) % pattern.length;
   }
 }
@@ -110,6 +121,13 @@ function setBeats(n) {
   savePattern(); drawDots();
 }
 
+function setLag(ms) {
+  ms = Math.max(0, Math.min(LAGMAX, Math.round(ms)));
+  lag = ms / 1000; $("mlag").value = ms; $("mlagv").textContent = ms + " мс";
+  $("mlr").disabled = ms === 0;
+  try { if (ms) localStorage.setItem(LAGKEY, ms); else localStorage.removeItem(LAGKEY); } catch (e) {}
+}
+
 function init() {
   dots = $("dots"); arm = $("parm"); bob = $("pbob"); placeBob();
   drawDots();
@@ -119,6 +137,11 @@ function init() {
   $("bm").onclick = () => setBpm(bpm - 1);
   $("bp").onclick = () => setBpm(bpm + 1);
   $("mgo").onclick = toggle;
+  setLag(lag * 1000);
+  $("mlag").oninput = function () { setLag(+this.value); };
+  $("mlm").onclick = () => setLag(lag * 1000 - 5);
+  $("mlp").onclick = () => setLag(lag * 1000 + 5);
+  $("mlr").onclick = () => setLag(0);
 }
 
 export default {id: "metro", title: "Метроном", html, init};
