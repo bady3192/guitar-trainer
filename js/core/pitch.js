@@ -73,9 +73,36 @@ export function rms(b) { let s = 0; for (let i = 0; i < b.length; i++) s += b[i]
 /** Чистота тону останнього виклику detect(): нормована кореляція сигналу з собою, зсунутим на період
  *  (1 — ідеально періодичний звук, близько 0 — шум). */
 export let clarity = 0;
+/** Нормована кореляція кадру b із собою, зсунутим на k відліків (лише частина, що перекривається). */
+function nsdf(b, k) {
+  let c = 0, e0 = 0, e1 = 0;
+  for (let j = 0; j < b.length - k; j++) { c += b[j] * b[j + k]; e0 += b[j] * b[j]; e1 += b[j + k] * b[j + k]; }
+  return e0 && e1 ? c / Math.sqrt(e0 * e1) : 0;
+}
+/** Найкращий зсув біля L (±3%): [кореляція, зсув]. Кореляцію уточнюємо параболою між сусідніми зсувами:
+ *  період зазвичай не ціле число відліків, і без цього коротший період програвав би довшому лише через
+ *  округлення (особливо у високих нот). */
+function nsdfNear(b, L) {
+  let bv = -2, bk = 0;
+  for (let k = Math.max(2, Math.floor(L * 0.97)), e = Math.min(b.length - 3, Math.ceil(L * 1.03)); k <= e; k++) {
+    const v = nsdf(b, k); if (v > bv) { bv = v; bk = k; }
+  }
+  const v0 = nsdf(b, bk - 1), v2 = nsdf(b, bk + 1), a = (v0 + v2 - 2 * bv) / 2, d = (v2 - v0) / 2;
+  if (a < 0) bv -= d * d / (4 * a);
+  return [bv, bk];
+}
+// Октавні помилки низьких струн. Основний тон Мі 6-ї струни (82 Гц) у мікрофоні телефона затухає швидше
+// за 2-гу гармоніку (165 Гц), і найвищий пік автокореляції перескакує на вдвічі коротший період: тюнер
+// спочатку показує 80 Гц, а потім 160. Тому перевіряємо вдвічі довший період:
+//  - якщо на ньому кадр повторюється помітно краще (на OCT.gain) і чисто (не нижче OCT.sure),
+//    справжня нота — октавою нижче;
+//  - якщо попередні кадри цієї ж струни (без нового удару) чули ноту октавою нижче (hint) і вдвічі довший
+//    період повторюється майже так само добре (не гірше на OCT.keep і не нижче OCT.min) — лишаємо нижчу ноту.
+//  Нижче OCT.low Гц не опускаємося: там гітарних нот немає, а фільтр шуму все одно зрізає ці частоти.
+export const OCT = {gain: 0.02, sure: 0.9, keep: 0.08, min: 0.8, low: 60, attack: 1.3, miss: 2};
 /** Автокореляційний алгоритм: повертає частоту в Гц або -1 для тиші (тихіше за поріг g)
- *  чи шуму (чистота тону нижча за minClar). */
-export function detect(b, sr, g = GATE, minClar = 0) {
+ *  чи шуму (чистота тону нижча за minClar). hint — частота, яку чули щойно на цій самій струні (або 0). */
+export function detect(b, sr, g = GATE, minClar = 0, hint = 0) {
   let n = b.length, i, j;
   clarity = 0;
   if (rms(b) < g) return -1;
@@ -89,9 +116,15 @@ export function detect(b, sr, g = GATE, minClar = 0) {
   let mv = -1, mp = -1;
   for (i = d; i < n; i++) if (c[i] > mv) { mv = c[i]; mp = i; }
   if (mp <= 0 || mp >= n - 1) return -1;
-  // нормована кореляція на знайденому періоді (лише частина, що перекривається)
-  let e0 = 0, e1 = 0; for (j = 0; j < n - mp; j++) { e0 += b[j] * b[j]; e1 += b[j + mp] * b[j + mp]; }
-  clarity = e0 && e1 ? c[mp] / Math.sqrt(e0 * e1) : 0;
+  // нормована кореляція на знайденому періоді
+  clarity = nsdf(b, mp);
+  // чи не октавою нижче (див. OCT)
+  if (2 * mp * 1.03 < n - 3 && sr / (2 * mp) >= OCT.low) {
+    const v1 = nsdfNear(b, mp)[0], [v2, k2] = nsdfNear(b, 2 * mp), r = hint > 0 ? sr / hint / mp : 0;
+    if ((v2 > v1 + OCT.gain && v2 >= OCT.sure) || (r > 1.94 && r < 2.06 && v2 >= OCT.min && v2 >= v1 - OCT.keep)) {
+      mp = k2; clarity = Math.max(clarity, nsdf(b, k2));
+    }
+  }
   if (clarity < minClar) return -1;
   // уточнюємо період за кореляцією, поділеною на кількість доданків: без цього пік зсувається
   // до коротшого періоду і тюнер завищує низькі ноти (Мі 6-ї струни — на ~20 центів)
@@ -107,16 +140,31 @@ export function detect(b, sr, g = GATE, minClar = 0) {
  *  lv/raw — гучність після фільтра й без нього. Окремо від tick(), щоб перевіряти без браузера. */
 export function frame(b, sr, lv, raw) {
   if (calRun) return calFrame(b, sr, lv, raw);
-  if (!filterOn()) return lv < gate() ? -1 : detect(b, sr, 0);
+  const h = hint(lv);
+  if (!filterOn()) return held(lv < gate() ? -1 : detect(b, sr, 0, 0, h));
   const g = fgate(), lim = sigLimit(), cl = needClarity(lv, g, floor.get(), lim);
   let f = -1;
-  if (cl >= 0) f = detect(b, sr, 0, 0); else clarity = 0;
+  if (cl >= 0) f = detect(b, sr, 0, 0, h); else clarity = 0;
   const cv = clarity;
   if (f > 0 && cv < cl) f = -1;
+  held(f);
   // Шум оцінюємо лише за кадрами без тону. Струна, що дзвенить довго (і сусідні струни, що відгукуються),
   // дає кадри з помітною чистотою, але нижчою за потрібну — раніше вони вважалися шумом і піднімали поріг,
   // доки тюнер не переставав чути саму струну.
   floor.update(lv, f > 0 || cv >= CAL.tone);
+  return f;
+}
+
+// Остання почута нота для перевірки октави (OCT): забуваємо після OCT.miss кадрів тиші
+// або коли звук різко гучнішає (новий удар по струні — може бути вже інша нота).
+const last = {f: 0, lv: 0, miss: 0};
+function hint(lv) {
+  const attack = lv > last.lv * OCT.attack; last.lv = lv;
+  if (attack) last.f = 0;
+  return last.f;
+}
+function held(f) {
+  if (f > 0) { last.f = f; last.miss = 0; } else if (++last.miss > OCT.miss) last.f = 0;
   return f;
 }
 
