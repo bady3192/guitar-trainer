@@ -7,7 +7,7 @@
 // або під клік метронома (кожен акорд — один такт на 4 долі).
 // Прогрес: S.cp[назва або "p:"+id] = {rs: повторів перебором, rb: ударів (для послідовності — проходів),
 // n: завершених сесій, a: остання точність, b: найкраща, t: коли}; вивчений акорд — S.chords[назва] = true,
-// «повторити» — "r". Суворість перевірки удару й темп — на пристрої: localStorage "gt1-ccal", "gt1-ctempo".
+// «повторити» — "r". Суворість перевірки удару й темп — на пристрої: localStorage "gt1-ccal", "gt1-ctempo", "gt1-ctbpm".
 import {$} from "../core/dom.js";
 import {S, mark, save} from "../core/state.js";
 import {onSpectrum, startMic, stopMic, isListening, gate} from "../core/pitch.js";
@@ -18,11 +18,13 @@ import {chordSvg} from "../core/chordsvg.js";
 import {PC_NAMES, STRING_NAMES} from "../data/trainer.js";
 
 export const REPS = 10, STRUMS = 10, LEARN = 90, PASSES = 4;
-const CAL = "gt1-ccal", TEMPO_KEY = "gt1-ctempo", TEMPOS = [0, 50, 60, 70, 80, 90, 100, 120];
+// темп послідовності: TEMPO_KEY — 0 (без темпу) або уд/хв; BPM_KEY — останній вибраний темп, щоб не губився, коли клік вимкнено
+const CAL = "gt1-ccal", TEMPO_KEY = "gt1-ctempo", BPM_KEY = "gt1-ctbpm", BPM = {min: 30, max: 120, def: 50, step: 5};
 const ALL = CHORDS.map(c => c[1]);
-let cal = {}, tempo = 0;
+let cal = {}, tempo = 0, bpm = BPM.def;
 try { cal = JSON.parse(localStorage.getItem(CAL)) || {}; } catch (e) {}
-try { tempo = +localStorage.getItem(TEMPO_KEY) || 0; } catch (e) {}
+try { tempo = +localStorage.getItem(TEMPO_KEY) || 0; bpm = +localStorage.getItem(BPM_KEY) || tempo || BPM.def; } catch (e) {}
+bpm = Math.max(BPM.min, Math.min(BPM.max, bpm)); if (tempo) tempo = bpm;
 const strict = () => (cal.s >= 0 && cal.s < STRICT_NAMES.length ? cal.s : STRICT_DEF);
 
 export const html = `
@@ -36,17 +38,23 @@ export const html = `
 <p id="ctMsg" class="ctmsg" aria-live="polite">Натисніть «Старт» і грайте</p>
 <div id="ctMeter" class="ctmeter" aria-hidden="true"></div>
 <div id="ctRes" class="nres" hidden></div>
+<div id="ctTempoBox" class="cttempo">
+<label class="cttog"><input type="checkbox" id="ctTempoOn"> Грати під клік (темп)</label>
+<div id="ctTempoCtl">
+<div class="cttrow"><button class="btn ghost" id="ctBpmM" aria-label="Повільніше">−</button><div><b id="ctBpmV"></b> уд/хв</div><button class="btn ghost" id="ctBpmP" aria-label="Швидше">+</button></div>
+<input type="range" id="ctBpm" aria-label="Темп послідовності">
+</div>
+</div>
 <p><button class="btn" id="ctStart">Старт</button> <button class="btn ghost" id="ctSkip" hidden>Не звучить — далі</button></p>
 </div>
 <div class="card ctset">
-<label id="ctTempoL">Темп послідовності<select id="ctTempo" class="sel"></select></label>
 <label>Суворість перевірки удару<select id="ctStrict" class="sel"></select></label>
 <p class="msg" id="ctHelp"></p>
 </div>
 </div>`;
 
 const HELP_C = "Етап 1: " + REPS + " разів переберіть струни акорду по одній, від товстої до тонкої (струни з × не грайте). Грайте у зручному темпі й не глушіть струни: попередні можуть звучати далі. Струна зарахована, якщо після удару з’явилась її нота; не та нота — помилка, грайте струну ще раз. Етап 2: " + STRUMS + " ударів по всіх струнах, з паузою між ударами. Удар зарахований, якщо звучать усі ноти акорду і майже немає сторонніх. Точність — середнє двох етапів: від " + LEARN + "% акорд вивчено, менше — «повторити». Стовпчики внизу показують, які ноти чує мікрофон (жовті — ноти акорду). Якщо правильні удари не зараховуються, зменште суворість; якщо зараховуються й неправильні — збільште. Гітара має бути налаштована у стандартний стрій. Якщо мікрофон не чує тихих звуків, змініть чутливість у «Тюнері».";
-const HELP_P = "Грайте акорди по черзі, " + PASSES + " проходи. Без темпу наступний акорд з’являється після правильного удару. З темпом лунає клік, спершу 4 долі відліку, далі кожен акорд звучить один такт (4 долі): вдарте його на початку такту. Акорд зарахований, якщо він прозвучав правильно у своєму такті (або без темпу — з першого удару). Точність — частка зарахованих акордів, від " + LEARN + "% послідовність вивчено. Суворість перевірки — як у тренажері акорду.";
+const HELP_P = "Грайте акорди по черзі, " + PASSES + " проходи. Без кліку наступний акорд з’являється після правильного удару. Якщо увімкнути «Грати під клік», темп можна вибрати від " + BPM.min + " до " + BPM.max + " уд/хв (починайте повільно, швидше — коли переходи виходять чисто); лунає клік, спершу 4 долі відліку, далі кожен акорд звучить один такт (4 долі): вдарте його на початку такту. Акорд зарахований, якщо він прозвучав правильно у своєму такті (або без темпу — з першого удару). Точність — частка зарахованих акордів, від " + LEARN + "% послідовність вивчено. Суворість перевірки — як у тренажері акорду.";
 
 let item = null, onBack = null, run = false, own = false, stage = 0;
 // етап 1: notes — струни акорду; rep — повтор; si — яка струна; slotErr — чи була помилка на цій струні
@@ -73,7 +81,7 @@ export function open(it, back) {
   stop(); item = it; onBack = back;
   if (it.kind === "c") { const c = chordBy(it.name); item.f = c[1]; item.fing = c[2]; }
   $("ct").hidden = false; $("ctRes").hidden = true;
-  $("ctTempoL").hidden = it.kind !== "p";
+  $("ctTempoBox").hidden = it.kind !== "p";
   $("ctHelp").textContent = it.kind === "c" ? HELP_C : HELP_P;
   head(); reset(); window.scrollTo(0, 0);
 }
@@ -100,6 +108,7 @@ function draw() {
   if (!item) return;
   const sk = $("ctSkip"); sk.hidden = !run || !(stage === 1 || (stage === 3 && !tempo));
   sk.textContent = stage === 1 ? "Не звучить — далі" : "Пропустити акорд";
+  tempoUi();
   if (stage === 1 || stage === 2) {
     $("ctStage").innerHTML = stage === 1
       ? '<b>Етап 1 з 2 · перебір по струнах</b><span>Повтор ' + Math.min(rep + 1, REPS) + ' з ' + REPS + '</span>' + dots(REPS, rep)
@@ -304,11 +313,29 @@ function finish() {
              : '<p><span class="cbadge r">повторити</span> Для зарахування потрібно від ' + LEARN + '%. Спробуйте ще раз.</p>');
 }
 
+/* ---------- Темп послідовності ---------- */
+// Темп міняємо лише на паузі: «Старт» продовжить із того ж акорду вже в новому темпі.
+function tempoUi() {
+  const on = $("ctTempoOn"); on.checked = !!tempo; on.disabled = run;
+  $("ctTempoCtl").hidden = !tempo;
+  $("ctBpm").value = bpm; $("ctBpmV").textContent = bpm;
+  ["ctBpm", "ctBpmM", "ctBpmP"].forEach(id => { $(id).disabled = run; });
+}
+function setTempo(on, v) {
+  if (run) return;
+  if (v !== undefined) bpm = Math.max(BPM.min, Math.min(BPM.max, v));
+  tempo = on ? bpm : 0;
+  try { localStorage.setItem(TEMPO_KEY, tempo); localStorage.setItem(BPM_KEY, bpm); } catch (e) {}
+  draw();
+}
+
 export function init() {
-  const ts = $("ctTempo");
-  ts.innerHTML = TEMPOS.map(v => '<option value="' + v + '">' + (v ? v + " ударів за хвилину" : "Без темпу (чекати правильного удару)") + '</option>').join("");
-  ts.value = tempo;
-  ts.onchange = () => { tempo = +ts.value; try { localStorage.setItem(TEMPO_KEY, tempo); } catch (e) {} if (item && item.kind === "p") { stop(); reset(); } };
+  const r = $("ctBpm"); r.min = BPM.min; r.max = BPM.max; r.step = 1;
+  r.oninput = () => setTempo(true, +r.value);
+  $("ctBpmM").onclick = () => setTempo(true, bpm - BPM.step);
+  $("ctBpmP").onclick = () => setTempo(true, bpm + BPM.step);
+  $("ctTempoOn").onchange = e => setTempo(e.target.checked);
+  tempoUi();
   const ss = $("ctStrict");
   ss.innerHTML = STRICT_NAMES.map((n, i) => '<option value="' + i + '">' + n[0].toUpperCase() + n.slice(1) + (i === STRICT_DEF ? " (типова)" : "") + '</option>').join("");
   ss.value = strict();
