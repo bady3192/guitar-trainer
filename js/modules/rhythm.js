@@ -16,11 +16,13 @@ import {$} from "../core/dom.js";
 import {mark} from "../core/state.js";
 import {rhythmHit} from "../core/stats.js";
 import {startOnsets, stopOnsets, onOnset, onLevel, onStatus, setThreshold, setMask, noteClick, resumeAudio, ctx} from "../core/onset.js";
+import {gearButton, settingsDialog, initSettings} from "../core/settings.js";
 import {BPM, BEATS, GRADES, MISS_TEXT, WINDOW, HISTORY, CAL, MIC_CAL, MIC_DEFAULT} from "../data/rhythm.js";
 
 const html = `
 <div class="tsw rin" role="radiogroup" aria-label="Як відбивати ритм"><button type="button" role="radio" id="rinT" aria-checked="true">👆 Дотик</button><button type="button" role="radio" id="rinM" aria-checked="false">🎤 Мікрофон</button></div>
 <div class="card center">
+${gearButton("rset", "Калібрування й затримка")}
 <div class="big rbig" id="roff">—</div>
 <p class="msg" id="rmsg" style="margin-top:0"></p>
 <div class="rbar" id="rbar" aria-hidden="true"><i></i><span>рано</span><span>пізно</span></div>
@@ -39,8 +41,7 @@ const html = `
 <input type="range" id="rbpm" aria-label="Темп">
 <p><button class="btn" id="rgo">Старт</button></p>
 </div>
-<div class="card">
-<h3 class="rh">Калібрування</h3>
+${settingsDialog("rdlg", "Калібрування й затримка", `
 <p class="msg" id="rcalmsg"></p>
 <div id="rmic" hidden>
 <div class="rsens">Сила удару (риска — поріг)</div>
@@ -50,8 +51,7 @@ const html = `
 <label class="rsens">Затримка: <b id="rlatv">—</b> <input type="range" id="rlat" min="-500" max="500" step="1" value="0" aria-label="Затримка, мс"></label>
 <div class="rscale" aria-hidden="true"><span>−500</span><span>0</span><span>+500</span></div>
 <p class="msg" style="margin:0">Якщо удари точно в такт показує як «пізно» — збільште затримку, якщо «рано» — зменште.</p>
-<p><button class="btn ghost" id="rcal">Калібрувати</button> <button class="btn ghost" id="rlatreset">Скинути затримку</button></p>
-</div>
+<p><button class="btn ghost" id="rcal">Калібрувати</button> <button class="btn ghost" id="rlatreset">Скинути затримку</button></p>`)}
 <p class="msg" id="rhelp"></p>`;
 
 const TEXT = {
@@ -118,6 +118,7 @@ function drawThr() { $("rthr").style.left = pos(liveThr === null ? micThr() : li
 let bpm = BPM.start;
 // mode: "" — нічого, "run" — вправа, "cal" — калібрування
 let mode = "", ac = null, micAc = false, startT = 0, timer = 0, nextT = 0, beat = 0, beats = [], hist = [], n = {p: 0, g: 0, m: 0}, lat = 0;
+let dlg = null, calHidDlg = false; // віконце налаштувань; true — сховали його на час калібрування
 let calData = null, calTimers = [], want = ""; // want: яка кнопка вмикала мікрофон
 const ms = s => Math.round(s * 1000);
 
@@ -259,7 +260,7 @@ function stopRun() {
 
 function go() {
   if (mode === "run") { stopRun(); return; }
-  if (mode === "cal") return;
+  if (mode === "cal") { stopCal("Калібрування скасовано."); return; }
   want = "run";
   audio().then(() => { if (!mode) startRun(); }).catch(() => {});
 }
@@ -285,7 +286,9 @@ function pad(side, stamp) {
 // там людина тримає темп сама, а не реагує на звук.
 function later(fn, s) { calTimers.push(setTimeout(fn, s * 1000)); }
 function median(a) { const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; }
-function calMsg(t) { $("rcalmsg").textContent = t; }
+// Під час калібрування віконце налаштувань закрите (треба бачити вогники й панелі),
+// тож кроки калібрування дублюємо в рядок під великим числом.
+function calMsg(t) { $("rcalmsg").textContent = t; if (mode === "cal" || calHidDlg) msg(t); }
 function db(v) { return Math.round(20 * Math.log10(Math.max(v, 1e-4))) + " дБ"; }
 function showCal() {
   const cal = cals[input];
@@ -302,11 +305,14 @@ function startCal() {
   if (mode === "run") stopRun();
   if (mode === "cal") { stopCal("Калібрування скасовано."); return; }
   want = "cal";
-  audio().then(() => { if (mode) return; if (micAc) micCal(); else touchCal(); }).catch(() => {});
+  // Ховаємо віконце, щоб було видно вогники долей і панелі; після калібрування відкриємо знову.
+  if (dlg && dlg.isOpen()) { calHidDlg = true; dlg.close(); }
+  audio().then(() => { if (mode) return; if (micAc) micCal(); else touchCal(); })
+    .catch(() => { if (calHidDlg) { calHidDlg = false; dlg.open(); } });
 }
 
 function touchCal() {
-  mode = "cal"; $("rcal").textContent = "Скасувати"; $("rgo").disabled = true;
+  mode = "cal"; $("rcal").textContent = "Скасувати"; $("rgo").textContent = "Скасувати калібрування";
   const dt = 60 / CAL.bpm, t0 = ac.currentTime + 0.4;
   calData = {taps: [], beats: []};
   calMsg("Відлік — слухайте " + CAL.countIn + " клацання, потім торкайтеся на кожен червоний вогник…");
@@ -352,7 +358,7 @@ function calFinish() {
 function pct(a, p) { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(p * b.length))] : 0; }
 
 function micCal() {
-  mode = "cal"; $("rcal").textContent = "Скасувати"; $("rgo").disabled = true;
+  mode = "cal"; $("rcal").textContent = "Скасувати"; $("rgo").textContent = "Скасувати калібрування";
   calData = {step: 1, levels: [], fluxes: [], noise: 0, nflux: 0, bleed: 0, loop: 0, echo: [], echoClicks: [], hits: [], beats: [], clicks: [], t1: 0};
   setMask(0, 0); applyThr(1000, 1); // під час тиші удари не потрібні
   calMsg("Крок 1 з 3: тиша. Приглушіть струни й не рухайтеся " + MIC_CAL.silence + " секунди…");
@@ -434,9 +440,10 @@ function micCalFinish() {
 function stopCal(text) {
   calTimers.forEach(clearTimeout); calTimers = []; calData = null; mode = "";
   if (micAc) { liveThr = null; setThreshold(micThr(), micGate()); const c = cals.mic; setMask(c ? c.loop || 0 : 0, c ? c.bleed || 0 : 0); }
-  $("rcal").textContent = "Калібрувати"; $("rgo").disabled = false;
+  $("rcal").textContent = "Калібрувати"; $("rgo").textContent = "Старт";
   [].forEach.call($("rdots").children, x => x.classList.remove("beat", "red"));
   showCal(); showLat(); if (text) calMsg(text);
+  if (calHidDlg) { calHidDlg = false; msg(TEXT[input].idle); dlg.open(); } // показати результат
 }
 
 // ---------- зв'язок ----------
@@ -468,6 +475,7 @@ function init() {
   $("rbp").onclick = () => setBpm(bpm + 1);
   $("rgo").onclick = go;
   $("rcal").onclick = startCal;
+  dlg = initSettings("rset", "rdlg", {onOpen: () => { if (mode !== "cal") calHidDlg = false; }});
   // pointerdown спрацьовує одразу при дотику (click чекав би, поки палець підніметься).
   ["L", "R"].forEach(side => {
     const el = $(side === "L" ? "rpadL" : "rpadR");

@@ -1,0 +1,16 @@
+/* Шестерня й віконце налаштувань (js/core/settings.js) */
+.card:has(> .gear){position:relative}
+.gear{position:absolute;top:8px;right:8px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;background:none;border:1px solid var(--line);border-radius:50%;color:var(--mute);cursor:pointer;padding:0;z-index:1}
+.gear:hover,.gear[aria-expanded=true]{color:var(--acc);border-color:var(--acc)}
+.sdlg{border:0;padding:0;margin:auto auto 0;background:var(--panel);color:var(--ink);border-radius:16px 16px 0 0;width:100%;max-width:560px;max-height:75vh;max-height:75dvh;padding-bottom:env(safe-area-inset-bottom,0px);box-shadow:0 12px 40px rgba(0,0,0,.35)}
+/* Віконце знизу, а затемнення легке: зверху лишається видно маятник, стрілку тюнера чи кружечки ритму,
+   тож затримку й чутливість можна підбирати, дивлячись на них. */
+.sdlg::backdrop{background:rgba(0,0,0,.25)}
+.sdlg-in{padding:14px 16px 6px;overflow:auto}
+.sdlg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.sdlg-head h3{margin:0;font-size:18px}
+.sdlg-x{width:36px;height:36px;flex:none;background:none;border:0;border-radius:50%;color:var(--mute);font-size:18px;cursor:pointer}
+.sdlg-x:hover{color:var(--ink);background:var(--bg)}
+.sdlg-foot{text-align:right;margin:14px 0 8px}
+/* Старі браузери без <dialog>.showModal(): просте віконце поверх сторінки */
+.sdlg-fallback{position:fixed;left:0;right:0;bottom:0;margin:0 auto;z-index:10}

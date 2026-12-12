@@ -5,9 +5,11 @@
 // маятник і кружечки показуються на стільки пізніше, щоб збігатися зі звуком у навушниках.
 import {$} from "../core/dom.js";
 import {mark} from "../core/state.js";
+import {gearButton, settingsDialog, initSettings} from "../core/settings.js";
 
 const html = `
 <div class="card center">
+${gearButton("mset", "Затримка звуку")}
 <svg class="pend" id="pend" viewBox="0 0 120 150" aria-hidden="true">
 <path class="pend-body" d="M38 140 L50 12 H70 L82 140 Z"/>
 <g id="parm"><line class="pend-arm" x1="60" y1="128" x2="60" y2="18"/><rect class="pend-bob" id="pbob" x="51" y="50" width="18" height="14" rx="3"/></g>
@@ -22,12 +24,10 @@ const html = `
 <p class="msg" style="margin:0">Натисніть на кружечок, щоб змінити долю: звичайна → акцент → вимкнена</p>
 <p><button class="btn" id="mgo">Старт</button></p>
 </div>
-<div class="card">
-<h3 style="margin-top:0">Затримка звуку</h3>
+${settingsDialog("mdlg", "Затримка звуку", `
 <p class="msg" style="margin-top:0">Для Bluetooth-навушників: звук у них запізнюється. Посуньте повзунок, доки маятник і кружечки не збігатимуться з клацанням.</p>
 <label class="mlag">Затримка: <b id="mlagv">0 мс</b> <input type="range" id="mlag" min="0" max="500" step="5" value="0" aria-label="Затримка звуку, мс"></label>
-<p style="margin-bottom:0"><button class="btn ghost" id="mlm" aria-label="Менше затримки">−</button> <button class="btn ghost" id="mlp" aria-label="Більше затримки">+</button> <button class="btn ghost" id="mlr">Скинути</button></p>
-</div>
+<p style="margin-bottom:0"><button class="btn ghost" id="mlm" aria-label="Менше затримки">−</button> <button class="btn ghost" id="mlp" aria-label="Більше затримки">+</button> <button class="btn ghost" id="mlr">Скинути</button></p>`)}
 <p class="msg">Починайте повільно: 60–70 уд/хв. Прискорюйте темп, лише коли акорд звучить чисто.</p>`;
 
 const MIN = 40, MAX = 200, BMIN = 1, BMAX = 12;
@@ -173,6 +173,7 @@ function init() {
   $("mlm").onclick = () => setLag(lag * 1000 - 5);
   $("mlp").onclick = () => setLag(lag * 1000 + 5);
   $("mlr").onclick = () => setLag(0);
+  initSettings("mset", "mdlg");
 }
 
 export default {id: "metro", title: "Метроном", html, init};

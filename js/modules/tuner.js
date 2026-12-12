@@ -9,6 +9,7 @@
 import {$} from "../core/dom.js";
 import {onPitch, onStatus, onLevel, startMic, stopMic, isListening, gate, getSens, setSens, getCal, startCalibration, cancelCalibration, calibrating, pitchGate, filterOn, setFilter, noiseLevel, onFrame} from "../core/pitch.js";
 import {PF_ALGOS, makeDetector, detectGated} from "../core/pfpitch.js";
+import {gearButton, settingsDialog, initSettings} from "../core/settings.js";
 
 // Стрій шестиструнної гітари: MIDI-ноти від 6-ї (товстої) до 1-ї струни.
 const TUNINGS = [
@@ -38,6 +39,7 @@ function nm(m) { return (TUNINGS[tun][2] ? FLAT : SHARP)[((m % 12) + 12) % 12]; 
 
 const html = `
 <div class="card">
+${gearButton("tset", "Чутливість мікрофона")}
 <div class="teng" role="group" aria-label="Версія тюнера"><button type="button" data-e="mine">Мій тюнер</button><button type="button" data-e="pf">Pitchfinder</button></div>
 <div id="tpf" hidden><select id="talgo" class="sel" aria-label="Алгоритм Pitchfinder"></select><p class="msg" id="talgomsg" style="margin:0 0 6px"></p></div>
 <select id="ttune" class="sel" aria-label="Стрій гітари"></select>
@@ -49,16 +51,14 @@ const html = `
 <div class="strings" id="strs"></div>
 <p class="center" id="micRetry" hidden><button class="btn" id="micBtn">Спробувати ще раз</button></p>
 </div>
-<div class="card">
-<h3 class="th">Чутливість мікрофона</h3>
+${settingsDialog("tdlg", "Чутливість мікрофона", `
 <p class="msg" id="tcalmsg"></p>
 <div class="tlevel" aria-hidden="true"><i id="tlvl"></i><b id="tgate"></b></div>
 <label class="tchk"><input type="checkbox" id="tnf"> Фільтр шуму</label>
 <p class="msg" id="tnoise" style="min-height:1.2em;margin:0 0 8px"></p>
 <label class="tsens">Чутливість <input type="range" id="tsens" min="-5" max="5" step="1" aria-label="Чутливість мікрофона"></label>
-<p><button class="btn ghost" id="tcal">Калібрувати</button></p>
-</div>
-<p class="msg">Оберіть стрій шестиструнної гітари: струни підписано від товстої (6-ї) до тонкої (1-ї). У хроматичному режимі тюнер показує найближчу з усіх 12 нот з октавою, тож ним можна строїти будь-який стрій чи перевіряти окремі ноти. Налаштовуйте в тихому місці.</p>`;
+<p style="margin-bottom:0"><button class="btn ghost" id="tcal">Калібрувати</button></p>`)}
+<p class="msg">Оберіть стрій шестиструнної гітари: струни підписано від товстої (6-ї) до тонкої (1-ї). У хроматичному режимі тюнер показує найближчу з усіх 12 нот з октавою, тож ним можна строїти будь-який стрій чи перевіряти окремі ноти. Налаштовуйте в тихому місці. Чутливість мікрофона й калібрування — під шестернею ⚙ угорі картки.</p>`;
 
 const STATUS_TEXT = {
   requesting: () => "Запитую доступ до мікрофона…",
@@ -216,6 +216,7 @@ function init() {
   $("tsens").value = getSens();
   $("tsens").oninput = function () { setSens(+this.value); drawGate(); };
   $("tcal").onclick = startCal;
+  initSettings("tset", "tdlg", {onOpen: () => { showCal(); showNoise(); }});
   showCal(); showNoise();
 }
 

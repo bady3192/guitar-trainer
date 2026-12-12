@@ -3,7 +3,7 @@
 // ПІСЛЯ КОЖНОГО ОНОВЛЕННЯ САЙТУ збільшіть VERSION (наприклад, 1 → 2).
 // Тоді телефон побачить нову версію і покаже кнопку «Оновити».
 // Якщо додали новий файл — допишіть його в ASSETS.
-const VERSION = 16;
+const VERSION = 17;
 const PREFIX = "gt-";
 const CACHE = PREFIX + "v" + VERSION;
 
@@ -16,6 +16,7 @@ const ASSETS = [
   "css/metronome.css",
   "css/progress.css",
   "css/rhythm.css",
+  "css/settings.css",
   "css/theory.css",
   "css/trainer.css",
   "css/tuner.css",
@@ -36,6 +37,7 @@ const ASSETS = [
   "js/core/pitch.js",
   "js/core/pfpitch.js",
   "js/core/pwa.js",
+  "js/core/settings.js",
   "js/core/state.js",
   "js/core/stats.js",
   "js/core/tabs.js",
