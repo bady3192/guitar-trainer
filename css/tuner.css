@@ -19,3 +19,7 @@
 .tchk{display:flex;align-items:center;gap:8px;margin:8px 0 4px;font-size:15px}
 .tchk input{width:20px;height:20px}
 .tcalbad{color:var(--bad)!important}
+/* Перемикач «Мій тюнер / Pitchfinder» */
+.teng{display:flex;gap:0;margin:0 0 10px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.teng button{flex:1;padding:9px 6px;border:0;background:var(--bg);color:inherit;font:inherit;font-weight:600;cursor:pointer}
+.teng button[aria-pressed="true"]{background:var(--acc);color:var(--accfg)}

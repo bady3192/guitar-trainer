@@ -3,7 +3,7 @@
 // ПІСЛЯ КОЖНОГО ОНОВЛЕННЯ САЙТУ збільшіть VERSION (наприклад, 1 → 2).
 // Тоді телефон побачить нову версію і покаже кнопку «Оновити».
 // Якщо додали новий файл — допишіть його в ASSETS.
-const VERSION = 14;
+const VERSION = 15;
 const PREFIX = "gt-";
 const CACHE = PREFIX + "v" + VERSION;
 
@@ -34,6 +34,7 @@ const ASSETS = [
   "js/core/onset.js",
   "js/core/onset-worklet.js",
   "js/core/pitch.js",
+  "js/core/pfpitch.js",
   "js/core/pwa.js",
   "js/core/state.js",
   "js/core/stats.js",
@@ -53,6 +54,7 @@ const ASSETS = [
   "js/modules/trainer.js",
   "js/modules/tuner.js",
   "js/sync/firebase-sync.js",
+  "js/vendor/pitchfinder.js",
 ];
 
 self.addEventListener("install", e => {
