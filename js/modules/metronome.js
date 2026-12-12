@@ -64,11 +64,42 @@ function swing() {
   arm.style.transform = "rotate(" + ang.toFixed(2) + "deg)";
 }
 
+// Клацання — готові звукові фрагменти (AudioBuffer), що створюються один раз на AudioContext.
+// Звичайна доля: короткий сухий «тік» ~1,7 кГц. Акцент: вищий і дзвінкіший «дзинь» ~2,6 кГц,
+// удвічі довший і гучніший, тож перша доля чітко відрізняється. Частоти 1,5–3 кГц добре чути
+// навіть з маленького динаміка телефона. Голосніше без хрипіння: м'яке обмеження tanh підіймає
+// середню гучність, а пік лишається нижче 1 (кліпінгу немає).
+const CLICKS = {
+  // f — основний тон, h — обертони [множник, гучність], len — тривалість, tau — згасання (с),
+  // peak — пікова гучність після нормалізації, drive — сила м'якого обмеження
+  1: {f: 1700, h: [[2, 0.35], [3.1, 0.15]], len: 0.045, tau: 0.011, peak: 0.8, drive: 2.5, noise: 0.5},
+  2: {f: 2600, h: [[1.5, 0.45], [2.76, 0.25]], len: 0.11, tau: 0.03, peak: 0.98, drive: 3, noise: 0.6},
+};
+let bufs = null;
+
+function makeClick(c) {
+  const sr = mac.sampleRate, n = Math.round(c.len * sr), b = mac.createBuffer(1, n, sr), d = b.getChannelData(0);
+  let max = 0, seed = 1;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    // атака 1 мс, далі експоненційне згасання; наприкінці плавно в нуль, щоб не було клацу обрізання
+    const env = Math.min(1, t / 0.001) * Math.exp(-t / c.tau) * Math.min(1, (n - i) / (0.005 * sr));
+    let v = Math.sin(2 * Math.PI * c.f * t);
+    for (const [k, a] of c.h) v += a * Math.sin(2 * Math.PI * c.f * k * t);
+    // перші 3 мс — короткий шумовий «удар» для чіткої атаки
+    seed = (seed * 16807) % 2147483647;
+    if (t < 0.003) v += c.noise * (seed / 1073741823.5 - 1) * (1 - t / 0.003);
+    d[i] = Math.tanh(c.drive * v * env);
+    max = Math.max(max, Math.abs(d[i]));
+  }
+  for (let i = 0; i < n; i++) d[i] *= c.peak / max;
+  return b;
+}
+
 function click(t, accent) {
-  const o = mac.createOscillator(), g = mac.createGain();
-  o.frequency.value = accent ? 1500 : 1000;
-  g.gain.setValueAtTime(accent ? 0.7 : 0.45, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
-  o.connect(g); g.connect(mac.destination); o.start(t); o.stop(t + 0.06);
+  if (!bufs) bufs = {1: makeClick(CLICKS[1]), 2: makeClick(CLICKS[2])};
+  const s = mac.createBufferSource();
+  s.buffer = bufs[accent ? 2 : 1]; s.connect(mac.destination); s.start(t);
 }
 
 function sched() {
@@ -84,7 +115,7 @@ function sched() {
 
 function toggle() {
   if (run) {
-    run = false; clearInterval(mt); mac.close(); $("mgo").textContent = "Старт";
+    run = false; clearInterval(mt); mac.close(); bufs = null; $("mgo").textContent = "Старт";
     [].forEach.call(dots.children, x => x.classList.remove("beat"));
     cancelAnimationFrame(raf); beats = [];
     arm.classList.add("rest"); arm.style.transform = "";
