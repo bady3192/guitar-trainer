@@ -290,7 +290,7 @@ function db(v) { return Math.round(20 * Math.log10(Math.max(v, 1e-4))) + " дБ"
 function showCal() {
   const cal = cals[input];
   if (input === "mic") {
-    if (!cal) calMsg("Ще не відкалібровано. Займе ~16 секунд: тиша (приглушіть струни), відлік із 4 клацань — просто слухайте, потім 4 такти: клацає лише перша доля, а червоний вогник блимає на кожну — плескайте або вдаряйте по струні на кожен вогник.");
+    if (!cal) calMsg("Ще не відкалібровано. Займе ~16 секунд: тиша (приглушіть струни), відлік із 4 клацань — просто слухайте, потім 4 такти з метрономом на кожну долю — плескайте або вдаряйте по струні разом із кожним клацанням.");
     else calMsg("Затримка мікрофона: " + cal.lat + " мс. Шум: " + db(cal.noise) + ", сила удару: " + Math.round(cal.hit) + " (поріг " + Math.round(cal.thr * 10) / 10 + "). " + (cal.diag || "") + (cal.warn ? " " + cal.warn : ""));
     drawThr(); return;
   }
@@ -345,8 +345,10 @@ function calFinish() {
 // ---------- калібрування мікрофона ----------
 // Крок 1: тиша — рівень шуму й «сила удару» самого шуму. Крок 2: відлік із клацань, удари не
 // потрібні: усе, що почує детектор, — клацання з динаміка (як голосно й через скільки воно
-// доходить у мікрофон). Крок 3: такти, де клацає лише перша доля; затримку рахуємо з ударів
-// на тихі долі 2–4 (там людина тримає темп сама, а не реагує на звук).
+// доходить у мікрофон). Крок 3: такти, де метроном клацає на кожну долю, як у самій вправі.
+// Удар разом із клацанням доходить у мікрофон майже тоді ж, що й відлуння клацання, тому:
+// відлуння слабше за bleed·1.15 відкидає вже маска детектора (setMask), а в калібруванні біля
+// відлуння приймаємо лише удари, помітно сильніші за саме клацання (MIC_CAL.echoK).
 function pct(a, p) { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(p * b.length))] : 0; }
 
 function micCal() {
@@ -379,10 +381,10 @@ function micCal3() {
   d.bleed = fl.length ? Math.max.apply(null, fl) : 0;
   d.loop = loops.length ? median(loops) : 0; d.step = 3;
   setMask(d.loop, d.bleed);
-  calMsg("Крок 3 з 3: плескайте або вдаряйте по струні на кожен червоний вогник — " + MIC_CAL.bars + " такти…");
+  calMsg("Крок 3 з 3: плескайте або вдаряйте по струні разом із кожним клацанням — " + MIC_CAL.bars + " такти…");
   for (let i = 0; i < MIC_CAL.bars * BEATS; i++) {
     const t = d.t1 + i * dt, k = i % BEATS;
-    if (k === 0) { click(t, true); d.clicks.push(t); }
+    click(t, k === 0); d.clicks.push(t);
     d.beats.push({t, k}); flash(t, k, true);
   }
   later(micCalFinish, d.t1 + MIC_CAL.bars * BEATS * dt + 0.5 - ac.currentTime);
@@ -390,25 +392,28 @@ function micCal3() {
 
 function micCalFinish() {
   const d = calData, dt = 60 / MIC_CAL.bpm, raw = [];
-  let first = 0, echo = 0, outside = 0;
+  let echo = 0, outside = 0;
   d.hits.forEach(c => {
-    // Удар біля відлуння власного клацання телефона — не рахуємо (не відрізнити).
-    if (d.bleed && d.clicks.some(t => Math.abs(c.t - (t + d.loop)) < MIC_CAL.ignore)) { echo++; return; }
+    // Біля відлуння власного клацання телефона — лише удари, помітно сильніші за клацання:
+    // слабший може бути самим відлунням.
+    if (d.bleed && c.flux < d.bleed * MIC_CAL.echoK &&
+        d.clicks.some(t => Math.abs(c.t - (t + d.loop)) < MIC_CAL.ignore)) { echo++; return; }
     // Удар належить останній долі перед ним (з запасом 0.2 с на поспіх).
     let b = null;
     d.beats.forEach(x => { if (x.t <= c.t + 0.2) b = x; });
     if (!b) return; // ще під час відліку
-    if (b.k === 0) { first++; return; } // на першій долі звучить клацання — лише тихі 2, 3, 4
     c.off = c.t - b.t;
     if (c.off > -0.2 && c.off < Math.min(0.5, dt * 0.75)) raw.push(c); else outside++;
   });
   const m = raw.length ? median(raw.map(c => c.off)) : 0, ok = raw.filter(c => Math.abs(c.off - m) <= MIC_CAL.outlier);
   const diag = "Почуто ударів: " + d.hits.length + "; прийнято " + ok.length +
-    (first ? ", на першу долю (не рахуються) " + first : "") + (echo ? ", біля відлуння клацання " + echo : "") +
+    (echo ? ", схожих на відлуння клацання " + echo : "") +
     (outside ? ", не в такт " + outside : "") + (raw.length > ok.length ? ", викидів " + (raw.length - ok.length) : "") + "." +
     (d.bleed ? " Клацання в мікрофоні: сила " + Math.round(d.bleed) + "." : "");
   if (ok.length < MIC_CAL.minHits) {
-    stopCal((d.hits.length ? "Замало ударів у такт. " : "Не почув жодного удару. Грайте голосніше, ближче до телефона. ") + diag); return;
+    // Удари разом із клацанням тонуть у його відлунні, якщо динамік надто гучний (у вправі буде так само).
+    const loud = d.bleed && (echo || !d.hits.length) ? "Клацання з динаміка заглушують удари: зменште гучність, грайте сильніше або візьміть навушники. " : "";
+    stopCal((d.hits.length ? "Замало ударів у такт. " : loud ? "" : "Не почув жодного удару. Грайте голосніше, ближче до телефона. ") + loud + diag); return;
   }
   const hit = median(ok.map(c => c.flux)), peak = median(ok.map(c => c.peak)), lo = micLo(d), hi = hit * 0.6;
   cals.mic = {
@@ -490,7 +495,7 @@ function init() {
     else if (mode === "cal" && calData && calData.step === 2) calData.echo.push({t, peak, flux});
     else if (mode === "cal" && calData && calData.step === 3) {
       calData.hits.push({t, peak, flux});
-      calMsg("Крок 3 з 3: грайте на кожен червоний вогник… почуто ударів: " + calData.hits.length);
+      calMsg("Крок 3 з 3: грайте разом із кожним клацанням… почуто ударів: " + calData.hits.length);
     }
   });
   onLevel((peak, flux) => {
