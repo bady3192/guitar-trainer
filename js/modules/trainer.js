@@ -494,4 +494,10 @@ export function practice(p) {
   }
 }
 
-export default {id: "notes", title: "Тренажер", html, init};
+/** Кнопка «Назад»: з «Тренажера ритму» — до «Тренажера нот». */
+function back() {
+  if ($("tRhythm").hidden) return false;
+  showPart(false); return true;
+}
+
+export default {id: "notes", title: "Тренажер", html, init, back};
