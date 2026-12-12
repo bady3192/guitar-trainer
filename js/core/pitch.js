@@ -7,6 +7,8 @@
 //                  (для індикатора й калібрування)
 //   onSpectrum(fn) — fn(db, sampleRate, fftSize, rms) кожні 90 мс: спектр у дБ (16384 точки, для
 //                  перевірки акорду в core/chroma.js); рахується, лише коли є підписники
+//   onFrame(fn)  — fn(b, sampleRate) кожні 90 мс: сирий кадр 4096 відліків після фільтра шуму (для другого
+//                  тюнера на Pitchfinder, core/pfpitch.js); читається, лише коли є підписники
 //   startMic() / stopMic() / toggleMic() / isListening()
 //   Чутливість: тихіше за поріг gate() вважається тишею. Поріг береться з калібрування
 //   шуму (calibrate) і повзунка чутливості (setSens); зберігається в localStorage
@@ -18,10 +20,10 @@
 import {mark} from "./state.js";
 import {connectFilter, noiseFloor, adaptiveGate, needClarity, NF} from "./denoise.js";
 
-const pitchListeners = [], statusListeners = [], levelListeners = [], specListeners = [];
+const pitchListeners = [], statusListeners = [], levelListeners = [], specListeners = [], frameListeners = [];
 export const SPEC_FFT = 16384;
 const GATE = 0.012, CAL_KEY = "gt1-tcal";
-let ac, an, anR, an2, spec, buf, bufR, timer, stream = null, starting = false, src = null, fout = null;
+let ac, an, anR, an2, anL, spec, buf, bufR, bufL, timer, stream = null, starting = false, src = null, fout = null;
 const floor = noiseFloor();
 
 // {gate: поріг із калібрування, noise, fgate/fnoise — те саме після фільтра шуму, sens: −5…5,
@@ -65,6 +67,7 @@ export function onPitch(fn) { pitchListeners.push(fn); }
 export function onLevel(fn) { levelListeners.push(fn); }
 export function onSpectrum(fn) { specListeners.push(fn); }
 export function onStatus(fn) { statusListeners.push(fn); }
+export function onFrame(fn) { frameListeners.push(fn); }
 export function isListening() { return !!stream; }
 function status(s, detail) { statusListeners.forEach(fn => fn(s, detail)); }
 
@@ -198,6 +201,7 @@ function tick() {
   levelListeners.forEach(fn => fn(lv, raw));
   const f = frame(buf, ac.sampleRate, lv, raw);
   pitchListeners.forEach(fn => fn(f));
+  if (frameListeners.length) { anL.getFloatTimeDomainData(bufL); frameListeners.forEach(fn => fn(bufL, ac.sampleRate)); }
   if (specListeners.length) { an2.getFloatFrequencyData(spec); specListeners.forEach(fn => fn(spec, ac.sampleRate, SPEC_FFT, raw)); }
 }
 
@@ -260,7 +264,7 @@ function wire() {
   try { src.disconnect(); } catch (e) {} // старий ланцюжок фільтрів більше ніде не під'єднаний
   src.connect(an2); src.connect(anR);
   fout = filterOn() ? connectFilter(ac, src) : src;
-  fout.connect(an);
+  fout.connect(an); fout.connect(anL);
 }
 
 export function stopMic() {
@@ -292,6 +296,7 @@ export function startMic() {
     anR = ac.createAnalyser(); anR.fftSize = 2048; bufR = new Float32Array(anR.fftSize); // рівень без фільтра
     // другий аналізатор — довге вікно (~0,35 с) для спектра акорду, без згладжування
     an2 = ac.createAnalyser(); an2.fftSize = SPEC_FFT; an2.smoothingTimeConstant = 0; spec = new Float32Array(SPEC_FFT / 2);
+    anL = ac.createAnalyser(); anL.fftSize = 4096; bufL = new Float32Array(anL.fftSize); // довший кадр для Pitchfinder
     ac.resume(); src = ac.createMediaStreamSource(s); floor.reset(); wire(); timer = setInterval(tick, 90);
     status("on"); mark();
     setTimeout(needTap, 300);

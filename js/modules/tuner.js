@@ -3,8 +3,12 @@
 // Тут же вмикається фільтр шуму (core/denoise.js) і видно, який фоновий шум він зараз чує.
 // Кнопки вмикання немає: мікрофон вмикається, коли відкрито вкладку «Тюнер», і
 // вимикається, коли з неї йдуть (якщо його вмикав саме тюнер).
+// Дві версії тюнера: «Мій тюнер» (core/pitch.js, той самий, що чує Тренажер нот) і «Pitchfinder»
+// (бібліотека js/vendor/pitchfinder.js через core/pfpitch.js, на вибір YIN / McLeod / AMDF / Dynamic Wavelet).
+// Перемикач діє лише на цю вкладку: Тренажер нот завжди слухає свій тюнер.
 import {$} from "../core/dom.js";
-import {onPitch, onStatus, onLevel, startMic, stopMic, isListening, gate, getSens, setSens, getCal, startCalibration, cancelCalibration, calibrating, pitchGate, filterOn, setFilter, noiseLevel} from "../core/pitch.js";
+import {onPitch, onStatus, onLevel, startMic, stopMic, isListening, gate, getSens, setSens, getCal, startCalibration, cancelCalibration, calibrating, pitchGate, filterOn, setFilter, noiseLevel, onFrame} from "../core/pitch.js";
+import {PF_ALGOS, makeDetector, detectGated} from "../core/pfpitch.js";
 
 // Стрій шестиструнної гітари: MIDI-ноти від 6-ї (товстої) до 1-ї струни.
 const TUNINGS = [
@@ -22,13 +26,20 @@ const SHARP = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A�
 const hz = m => 440 * Math.pow(2, (m - 69) / 12);
 // Вибір зберігається на цьому пристрої
 const SAVE = "gt1-tune";
-let tun = 0, chrom = false;
-try { const s = JSON.parse(localStorage.getItem(SAVE) || "{}"); if (TUNINGS[s.t]) tun = s.t; chrom = !!s.c; } catch (e) { /* немає збереження */ }
-function saveTune() { try { localStorage.setItem(SAVE, JSON.stringify({t: tun, c: chrom})); } catch (e) { /* приватний режим */ } }
+// eng: "mine" — свій тюнер, "pf" — Pitchfinder з алгоритмом algo
+let tun = 0, chrom = false, eng = "mine", algo = "yin";
+try {
+  const s = JSON.parse(localStorage.getItem(SAVE) || "{}"); if (TUNINGS[s.t]) tun = s.t; chrom = !!s.c;
+  if (s.e === "pf") eng = "pf";
+  if (PF_ALGOS.some(a => a[0] === s.a)) algo = s.a;
+} catch (e) { /* немає збереження */ }
+function saveTune() { try { localStorage.setItem(SAVE, JSON.stringify({t: tun, c: chrom, e: eng, a: algo})); } catch (e) { /* приватний режим */ } }
 function nm(m) { return (TUNINGS[tun][2] ? FLAT : SHARP)[((m % 12) + 12) % 12]; }
 
 const html = `
 <div class="card">
+<div class="teng" role="group" aria-label="Версія тюнера"><button type="button" data-e="mine">Мій тюнер</button><button type="button" data-e="pf">Pitchfinder</button></div>
+<div id="tpf" hidden><select id="talgo" class="sel" aria-label="Алгоритм Pitchfinder"></select><p class="msg" id="talgomsg" style="margin:0 0 6px"></p></div>
 <select id="ttune" class="sel" aria-label="Стрій гітари"></select>
 <label class="tchk"><input type="checkbox" id="tchrom"> Хроматичний режим (усі 12 нот, не лише струни)</label>
 <div class="big" id="note">—</div>
@@ -125,6 +136,23 @@ function smooth(f) {
   return sm.x;
 }
 
+// Pitchfinder: детектор створюємо під частоту дискретизації мікрофона й вибраний алгоритм.
+let pfDet = null, pfKey = "";
+function pfFrame(b, sr) {
+  if (eng !== "pf" || !shown) return;
+  const key = algo + sr + "/" + b.length;
+  if (key !== pfKey) { pfDet = makeDetector(algo, sr, b.length); pfKey = key; }
+  show(detectGated(pfDet, b, pitchGate()));
+}
+function resetShow() { sm.h = []; sm.x = null; sm.ok = false; $("note").textContent = "—"; $("hint").textContent = ""; }
+/** Показати вибрану версію тюнера. */
+function drawEngine() {
+  document.querySelectorAll(".teng button").forEach(b => b.setAttribute("aria-pressed", b.dataset.e === eng));
+  $("tpf").hidden = eng !== "pf";
+  const a = PF_ALGOS.find(x => x[0] === algo);
+  $("talgomsg").textContent = "Бібліотека Pitchfinder, алгоритм " + a[1] + ": " + a[2] + ". Тренажер нот і далі слухає «Мій тюнер».";
+}
+
 function show(f) {
   if (!isFinite(f) || f < (chrom ? 50 : 55) || f > (chrom ? 1200 : 450)) return;
   let best = -1, bc = 1e9, label;
@@ -159,7 +187,14 @@ function init() {
   sel.onchange = function () { tun = +this.value; saveTune(); drawStrings(); };
   $("tchrom").onchange = function () { chrom = this.checked; saveTune(); $("note").textContent = "—"; $("hint").textContent = ""; };
   drawStrings();
-  onPitch(show);
+  onPitch(f => { if (eng === "mine") show(f); });
+  onFrame(pfFrame);
+  const as = $("talgo");
+  PF_ALGOS.forEach(a => { const o = document.createElement("option"); o.value = a[0]; o.textContent = a[1]; as.appendChild(o); });
+  as.value = algo;
+  as.onchange = function () { algo = this.value; saveTune(); resetShow(); drawEngine(); };
+  document.querySelectorAll(".teng button").forEach(b => b.onclick = () => { eng = b.dataset.e; saveTune(); resetShow(); drawEngine(); });
+  drawEngine();
   onStatus((st, detail) => {
     $("micRetry").hidden = st !== "error" && st !== "unsupported";
     if (st === "off") {
