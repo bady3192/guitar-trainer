@@ -105,9 +105,19 @@ function nsdfNear(b, L) {
 //  Перша умова спрацьовувала й на чистих високих нотах посеред звучання (Мі 1-ї струни 330 → 165 Гц,
 //  Ре 4-ї 147 → 73 Гц): затухаюча нота майже синусоїда і через два періоди повторюється так само добре.
 //  Тому вона діє, лише коли цю (вищу) ноту щойно не чули, і лише якщо в спектрі є непарні гармоніки нижчої
-//  ноти (oddShare ≥ OCT.odd). Друга умова (hint) спектр не перевіряє: у Мі 6-ї струни через секунду після удару
-//  лишається майже лише 165 Гц, і нижчу ноту видно тільки з того, що чули на початку.
-export const OCT = {gain: 0.02, sure: 0.9, keep: 0.08, min: 0.8, low: 60, attack: 1.3, miss: 2, odd: 0.04};
+//  ноти (oddShare ≥ OCT.odd). Друга умова (hint) спектр майже не перевіряє: у Мі 6-ї струни через секунду після
+//  удару лишається майже лише 165 Гц, і нижчу ноту видно тільки з того, що чули на початку.
+//  Але «чули на початку» теж буває хибним: кадр самого удару (частково тиша, частково клацання) інколи дає
+//  ноту октавою нижче — Соль 1-ї струни на 3-му ладу (392 Гц) ставала 196 Гц і так трималася до кінця звучання,
+//  а Сі 2-ї струни (247) — 123 Гц. Тому ноту, яку утримуємо (hint), спершу підтверджуємо: ≥ OCT.conf кадрів
+//  чистого звуку (чистота ≥ OCT.evClar), де в спектрі справді є її основний тон і непарні гармоніки
+//  (oddShare ≥ OCT.ev). У справжньої низької ноти таких кадрів на початку багато (0,03…0,5), у хибної
+//  нижчої октави — жодного (~0,001…0,02). Поки нота не підтверджена, нижчу октаву лишаємо, лише якщо хоч
+//  слід її основного тону є (oddShare ≥ OCT.weak). Підтверджену ноту утримуємо в обидва боки: якщо в
+//  затуханні найвищий пік автокореляції перескакує на вдвічі довший період (392 → 196 Гц), а в спектрі немає
+//  чистого основного тону нижчої ноти, лишається підтверджена нота.
+export const OCT = {gain: 0.02, sure: 0.9, keep: 0.08, min: 0.8, low: 60, attack: 1.3, miss: 2, odd: 0.04,
+  ev: 0.025, evClar: 0.9, conf: 2, weak: 0.01, upMin: 0.3};
 /** Частка енергії непарних гармонік нижчої ноти f0 (f0, 3·f0, 5·f0) відносно парних (2·f0, 4·f0 — це
  *  1-ша і 2-га гармоніки вищої октави). На записах із телефона: удар по низькій струні — 0,05…0,1,
  *  чиста вища нота — ~0,01.
@@ -125,8 +135,9 @@ export function oddShare(b, sr, f0) {
   return even > 0 ? odd / even : 1;
 }
 /** Автокореляційний алгоритм: повертає частоту в Гц або -1 для тиші (тихіше за поріг g)
- *  чи шуму (чистота тону нижча за minClar). hint — частота, яку чули щойно на цій самій струні (або 0). */
-export function detect(b, sr, g = GATE, minClar = 0, hint = 0) {
+ *  чи шуму (чистота тону нижча за minClar). hint — частота, яку чули щойно на цій самій струні (або 0),
+ *  sure — чи ця нота вже підтверджена спектром (див. OCT). */
+export function detect(b, sr, g = GATE, minClar = 0, hint = 0, sure = false) {
   let n = b.length, i, j;
   clarity = 0;
   if (rms(b) < g) return -1;
@@ -142,12 +153,23 @@ export function detect(b, sr, g = GATE, minClar = 0, hint = 0) {
   if (mp <= 0 || mp >= n - 1) return -1;
   // нормована кореляція на знайденому періоді
   clarity = nsdf(b, mp);
-  // чи не октавою нижче (див. OCT)
-  if (2 * mp * 1.03 < n - 3 && sr / (2 * mp) >= OCT.low) {
-    const v1 = nsdfNear(b, mp)[0], [v2, k2] = nsdfNear(b, 2 * mp), r = hint > 0 ? sr / hint / mp : 0;
-    const keep = r > 1.94 && r < 2.06 && v2 >= OCT.min && v2 >= v1 - OCT.keep,
-      same = r > 0.97 && r < 1.03; // щойно чули саме цю (вищу) ноту — посеред звучання на октаву не опускаємося
-    if (keep || (!same && v2 > v1 + OCT.gain && v2 >= OCT.sure && (lastOdd = oddShare(b, sr, sr / (2 * mp))) >= OCT.odd)) {
+  // октава (див. OCT)
+  const r = hint > 0 ? sr / hint / mp : 0, near = (x, y) => x > y * 0.97 && x < y * 1.03;
+  const up = near(r, 0.5) || near(r, 0.25); // кандидат на одну-дві октави нижче за підтверджену ноту
+  if (sure && (up || near(r, 2))) {
+    // підтверджена нота октавою нижче чи вище: лишаємо її, якщо її період теж повторюється.
+    // Униз (затухання низької струни) — майже так само добре, як кандидат, і не нижче OCT.low;
+    // угору (хвіст високої ноти, де пік автокореляції перескочив на 2–4 періоди) — якщо в кандидата
+    // немає чистих непарних гармонік, тобто це не справжня нижча нота
+    const v1 = nsdfNear(b, mp)[0], [vh, kh] = nsdfNear(b, sr / hint);
+    const ok = up ? vh >= OCT.upMin && !(clarity >= OCT.evClar && (lastOdd = oddShare(b, sr, sr / mp)) >= OCT.odd)
+      : hint >= OCT.low && vh >= OCT.min && vh >= v1 - OCT.keep;
+    if (ok) { mp = kh; clarity = Math.max(clarity, nsdf(b, kh)); }
+  } else if (2 * mp * 1.03 < n - 3 && sr / (2 * mp) >= OCT.low) {
+    const v1 = nsdfNear(b, mp)[0], [v2, k2] = nsdfNear(b, 2 * mp), lo = sr / (2 * mp);
+    const keep = near(r, 2) && v2 >= OCT.min && v2 >= v1 - OCT.keep && (lastOdd = oddShare(b, sr, lo)) >= OCT.weak,
+      same = near(r, 1); // щойно чули саме цю (вищу) ноту — посеред звучання на октаву не опускаємося
+    if (keep || (!same && v2 > v1 + OCT.gain && v2 >= OCT.sure && (lastOdd = oddShare(b, sr, lo)) >= OCT.odd)) {
       mp = k2; clarity = Math.max(clarity, nsdf(b, k2));
     }
   }
@@ -166,14 +188,14 @@ export function detect(b, sr, g = GATE, minClar = 0, hint = 0) {
  *  lv/raw — гучність після фільтра й без нього. Окремо від tick(), щоб перевіряти без браузера. */
 export function frame(b, sr, lv, raw) {
   if (calRun) return calFrame(b, sr, lv, raw);
-  const h = hint(lv);
-  if (!filterOn()) return held(lv < gate() ? -1 : detect(b, sr, 0, 0, h));
+  const h = hint(lv), sure = last.ev >= OCT.conf;
+  if (!filterOn()) return held(lv < gate() ? -1 : detect(b, sr, 0, 0, h, sure), b, sr);
   const g = fgate(), lim = sigLimit(), cl = needClarity(lv, g, floor.get(), lim);
   let f = -1;
-  if (cl >= 0) f = detect(b, sr, 0, 0, h); else clarity = 0;
+  if (cl >= 0) f = detect(b, sr, 0, 0, h, sure); else clarity = 0;
   const cv = clarity;
   if (f > 0 && cv < cl) f = -1;
-  held(f);
+  held(f, b, sr);
   // Шум оцінюємо лише за кадрами без тону. Струна, що дзвенить довго (і сусідні струни, що відгукуються),
   // дає кадри з помітною чистотою, але нижчою за потрібну — раніше вони вважалися шумом і піднімали поріг,
   // доки тюнер не переставав чути саму струну.
@@ -183,14 +205,19 @@ export function frame(b, sr, lv, raw) {
 
 // Остання почута нота для перевірки октави (OCT): забуваємо після OCT.miss кадрів тиші
 // або коли звук різко гучнішає (новий удар по струні — може бути вже інша нота).
-const last = {f: 0, lv: 0, miss: 0};
+// ev — скільки кадрів цієї ноти підтвердили спектром, що це саме вона, а не октава вище (OCT.ev).
+const last = {f: 0, lv: 0, miss: 0, ev: 0};
 function hint(lv) {
   const attack = lv > last.lv * OCT.attack; last.lv = lv;
   if (attack) last.f = 0;
   return last.f;
 }
-function held(f) {
-  if (f > 0) { last.f = f; last.miss = 0; } else if (++last.miss > OCT.miss) last.f = 0;
+function held(f, b, sr) {
+  if (f > 0) {
+    const good = clarity >= OCT.evClar && oddShare(b, sr, f) >= OCT.ev ? 1 : 0;
+    if (last.f && f > last.f * 0.97 && f < last.f * 1.03) last.ev += good; else last.ev = good;
+    last.f = f; last.miss = 0;
+  } else if (++last.miss > OCT.miss) { last.f = 0; last.ev = 0; }
   return f;
 }
 
