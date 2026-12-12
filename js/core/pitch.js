@@ -9,7 +9,7 @@
 //                  перевірки акорду в core/chroma.js); рахується, лише коли є підписники
 //   onFrame(fn)  — fn(b, sampleRate) кожні 90 мс: сирий кадр 4096 відліків після фільтра шуму (для другого
 //                  тюнера на Pitchfinder, core/pfpitch.js); читається, лише коли є підписники
-//   startMic() / stopMic() / toggleMic() / isListening()
+//   startMic() / stopMic() / toggleMic() / isListening() / micSource() — {ac, src} для інших аналізаторів
 //   Чутливість: тихіше за поріг gate() вважається тишею. Поріг береться з калібрування
 //   шуму (calibrate) і повзунка чутливості (setSens); зберігається в localStorage
 //   "gt1-tcal" окремо від прогресу, бо мікрофон і шум у кожного пристрою свої.
@@ -69,6 +69,9 @@ export function onSpectrum(fn) { specListeners.push(fn); }
 export function onStatus(fn) { statusListeners.push(fn); }
 export function onFrame(fn) { frameListeners.push(fn); }
 export function isListening() { return !!stream; }
+/** AudioContext і джерело мікрофона, поки мікрофон увімкнений (інакше null). Щоб інші розділи
+ *  (Аналізатор: точний час ударів через AudioWorklet) слухали той самий мікрофон, а не відкривали другий. */
+export function micSource() { return stream && ac && src ? {ac, src} : null; }
 function status(s, detail) { statusListeners.forEach(fn => fn(s, detail)); }
 
 export function rms(b) { let s = 0; for (let i = 0; i < b.length; i++) s += b[i] * b[i]; return Math.sqrt(s / b.length); }

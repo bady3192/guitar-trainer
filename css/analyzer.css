@@ -1,0 +1,25 @@
+/* Аналізатор: акорд, хрома (12 нот), історія, темп */
+.anhead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.anhead .msg{margin:0;font-size:14px;color:var(--mute)}
+.anchord{font:700 76px/1.1 Georgia,serif;text-align:center;margin:6px 0 0;min-height:84px}
+#antype{margin:0 0 8px;min-height:1.5em}
+.anchroma{display:flex;gap:3px;height:70px;align-items:flex-end}
+.anchroma span{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center}
+.anchroma i{display:block;background:var(--line);border-radius:3px 3px 0 0;min-height:2px;transition:height .09s linear}
+.anchroma span.in i{background:var(--acc)}
+.anchroma b{font-size:9px;font-weight:400;color:var(--mute);line-height:1.5;white-space:nowrap;overflow:hidden}
+.anlbl{margin:12px 0 4px;font-size:13px;color:var(--mute)}
+.anhist{display:flex;flex-wrap:wrap;gap:6px;min-height:32px}
+.anhist b{font:700 17px Georgia,serif;background:var(--bg);border-radius:8px;padding:3px 10px}
+.anhist b.last{background:var(--acc);color:var(--accfg)}
+.anhist .msg{margin:4px 0}
+.antempo{display:flex;align-items:center;justify-content:center;gap:18px}
+.antempo b{font:700 64px/1 Georgia,serif}
+.antempo b.dim{opacity:.45}
+.antempo span{display:block;text-align:center;font-size:14px;color:var(--mute)}
+.anbeat{width:22px;height:22px;border-radius:50%;background:var(--line)}
+.anbeat.on{animation:anbeat .3s ease-out}
+@keyframes anbeat{from{background:var(--acc);transform:scale(1.25)}to{background:var(--line);transform:scale(1)}}
+.anrow{display:flex;gap:8px;justify-content:center}
+.anrow .btn{min-width:64px}
+@media (prefers-reduced-motion:reduce){.anchroma i{transition:none}.anbeat.on{animation:none;background:var(--acc)}}

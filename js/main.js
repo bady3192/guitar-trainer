@@ -9,9 +9,10 @@ import chords from "./modules/chords.js";
 import trainer from "./modules/trainer.js";
 import theory from "./modules/theory.js";
 import progress from "./modules/progress.js";
+import analyzer from "./modules/analyzer.js";
 
 // Кожен модуль: {id, title, html, init(), onShow?(), onHide?()}
-const MODULES = [tuner, metronome, chords, trainer, theory, progress];
+const MODULES = [tuner, metronome, chords, analyzer, trainer, theory, progress];
 // Вкладка, яка відкривається при запуску
 const START = metronome;
 
