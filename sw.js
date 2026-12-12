@@ -3,7 +3,7 @@
 // ПІСЛЯ КОЖНОГО ОНОВЛЕННЯ САЙТУ збільшіть VERSION (наприклад, 1 → 2).
 // Тоді телефон побачить нову версію і покаже кнопку «Оновити».
 // Якщо додали новий файл — допишіть його в ASSETS.
-const VERSION = 16;
+const VERSION = 17;
 const PREFIX = "gt-";
 const CACHE = PREFIX + "v" + VERSION;
 
@@ -11,6 +11,7 @@ const ASSETS = [
   "./",
   "index.html",
   "manifest.webmanifest",
+  "css/analyzer.css",
   "css/base.css",
   "css/chords.css",
   "css/metronome.css",
@@ -26,11 +27,13 @@ const ASSETS = [
   "icons/icon.svg",
   "icons/maskable-192.png",
   "icons/maskable-512.png",
+  "js/core/analyze.js",
   "js/core/attack.js",
   "js/core/chordsvg.js",
   "js/core/chroma.js",
   "js/core/denoise.js",
   "js/core/dom.js",
+  "js/core/icons.js",
   "js/core/onset.js",
   "js/core/onset-worklet.js",
   "js/core/pitch.js",
@@ -45,6 +48,7 @@ const ASSETS = [
   "js/data/rhythm.js",
   "js/data/trainer.js",
   "js/main.js",
+  "js/modules/analyzer.js",
   "js/modules/chords.js",
   "js/modules/chordtrainer.js",
   "js/modules/metronome.js",
