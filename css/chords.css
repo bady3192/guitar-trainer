@@ -51,3 +51,10 @@ button.chord>b{display:block;font:700 22px Georgia,serif}
 .ctacc{font:700 48px/1 Georgia,serif;margin:6px 0}
 .ctset label{display:block;font-size:14px;color:var(--mute)}
 .ctset .sel{margin-top:4px;color:var(--ink)}
+.cttempo{margin:6px 0 10px;text-align:left}
+.cttog{display:flex;align-items:center;gap:8px;font-size:15px}
+.cttog input{width:20px;height:20px;accent-color:var(--acc)}
+.cttrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}
+.cttrow b{font-size:22px}
+.cttrow .btn{min-width:52px}
+.cttempo input[type=range]{width:100%;accent-color:var(--acc)}
