@@ -108,10 +108,27 @@ function startCal() {
   calWait = setInterval(() => { if (isListening()) { clearInterval(calWait); go(); } else if (++n > 50) clearInterval(calWait); }, 100);
 }
 
+// Згладжування показу. Висота з мікрофона кожні 90 мс трохи «тремтить» (±5 центів на 6-й струні), а поодинокі
+// кадри на початку й наприкінці звуку бувають зовсім хибні — стрілка смикалася, а напис перемикався між
+// «Чисто» й «Низько/Високо». Тому: медіана трьох останніх кадрів (відкидає поодинокий хибний кадр),
+// далі плавне наближення (SM.k за кадр) у півтонах; нова нота (стрибок понад SM.jump півтону) або пауза
+// довша за SM.gap мс — показуємо одразу без згладжування. «Чисто» вмикається в межах SM.ok центів,
+// а вимикається лише за межами SM.okOut (щоб напис не блимав на межі).
+const SM = {k: 0.3, jump: 0.4, gap: 350, ok: 5, okOut: 8};
+const sm = {h: [], x: null, t: 0, ok: false};
+function smooth(f) {
+  const now = performance.now(), x = 69 + 12 * Math.log(f / 440) / Math.LN2;
+  if (now - sm.t > SM.gap) { sm.h = []; sm.x = null; }
+  sm.t = now; sm.h.push(x); if (sm.h.length > 3) sm.h.shift();
+  const m = sm.h.slice().sort((a, b) => a - b)[sm.h.length >> 1];
+  if (sm.x === null || Math.abs(m - sm.x) > SM.jump) sm.x = m; else sm.x += SM.k * (m - sm.x);
+  return sm.x;
+}
+
 function show(f) {
   if (!isFinite(f) || f < (chrom ? 50 : 55) || f > (chrom ? 1200 : 450)) return;
   let best = -1, bc = 1e9, label;
-  const x = 69 + 12 * Math.log(f / 440) / Math.LN2;
+  const x = smooth(f); f = 440 * Math.pow(2, (x - 69) / 12);
   if (chrom) { // найближча нота з 12, з октавою
     const m = Math.round(x); bc = (x - m) * 100; label = nm(m) + (Math.floor(m / 12) - 1);
     TUNINGS[tun][1].forEach((s, i) => { if (s === m) best = i; });
@@ -123,7 +140,7 @@ function show(f) {
   $("note").textContent = label;
   $("hz").textContent = f.toFixed(1) + " Гц";
   const nd = $("needle"); nd.style.left = (50 + cents) + "%";
-  const ok = Math.abs(bc) < 5; nd.style.background = ok ? "var(--ok)" : "var(--bad)";
+  const ok = sm.ok = Math.abs(bc) < (sm.ok ? SM.okOut : SM.ok); nd.style.background = ok ? "var(--ok)" : "var(--bad)";
   $("hint").textContent = ok ? "Чисто ✓" : (bc < 0 ? "Низько — підтягніть струну" : "Високо — послабте струну") + (chrom ? " (" + (bc > 0 ? "+" : "") + Math.round(bc) + " центів)" : "");
   [].forEach.call(strs.children, (e, i) => e.classList.toggle("hit", i === best));
 }
