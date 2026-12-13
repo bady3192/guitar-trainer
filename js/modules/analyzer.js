@@ -98,7 +98,7 @@ function handleSpec(db, sr, fft, level) {
   const loud = level > gate();
   const {chord, c} = chordFromSpectrum(db, sr, fft);
   const ch = simplify(chord);
-  const r = smooth.step(ch, loud);
+  const r = smooth.step(ch, loud, c);
   if (r.changed) { showChord(r.cur); if (r.cur) pushHist(r.cur); }
   drawChroma(loud ? c : null, r.cur && r.cur.pcs);
   // без AudioWorklet — удари за спектром (час — з точністю до кадру, ~90 мс)
