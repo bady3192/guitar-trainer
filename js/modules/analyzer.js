@@ -10,13 +10,13 @@
 // зберігаються на цьому пристрої в localStorage "gt1-anl".
 import {$} from "../core/dom.js";
 import {onSpectrum, onStatus, startMic, stopMic, isListening, gate, micSource} from "../core/pitch.js";
-import {chordFromSpectrum, chordSmoother, tempoTracker, ROOTS, TYPES} from "../core/analyze.js";
+import {chordFromSpectrum, chordSmoother, tempoTracker, classifyBoy, BOYS, ROOTS, TYPES} from "../core/analyze.js";
 import {onsetDetector} from "../core/attack.js";
 import {PC_NAMES} from "../data/trainer.js";
 
 const SAVE = "gt1-anl";
 // thr — поріг сили удару (дБ потоку, як у тренажері ритму; менше — чутливіше), all — усі типи акордів
-const set = {thr: 2.5, all: true};
+const set = {thr: 2.5, all: true, pat: "auto"}; // pat — зафіксований бій: "auto" | "4" | "6" | "8"
 try { Object.assign(set, JSON.parse(localStorage.getItem(SAVE) || "{}")); } catch (e) { /* немає збереження */ }
 function save() { try { localStorage.setItem(SAVE, JSON.stringify(set)); } catch (e) { /* приватний режим */ } }
 const HIST = 8; // скільки останніх акордів показувати
@@ -35,6 +35,9 @@ const html = `
 <div class="card">
 <div class="antempo"><div><b id="anbpm">—</b><span>уд/хв</span></div><i class="anbeat" id="anbeat" aria-hidden="true"></i></div>
 <p class="center msg" id="antmsg">Грайте рівно — темп з'явиться за 4–5 ударів</p>
+<div class="anboy"><span class="anlbl">Бій</span><b id="anboy">—</b></div>
+<p class="center msg" id="anbmsg">Бій визначається автоматично</p>
+<div class="anpat" id="anpat" role="group" aria-label="Зафіксувати бій">${[["auto", "Авто"], ...BOYS.map(b => [b.id, b.name])].map(([id, n]) => `<button type="button" class="btn ghost" data-pat="${id}" aria-pressed="false">${n}</button>`).join("")}</div>
 <div class="anrow">
 <button type="button" class="btn ghost" id="anhalf" title="Якщо темп показано вдвічі швидшим">÷2</button>
 <button type="button" class="btn ghost" id="andbl" title="Якщо темп показано вдвічі повільнішим">×2</button>
@@ -44,7 +47,9 @@ const html = `
 <p class="msg">Аналізатор слухає мікрофон і вгадує акорд за звучанням. Найкраще він чує одну гітару в тихій кімнаті,
 з телефоном за пів метра — метр від гітари. Інструменти, голос чи музика поруч його плутають. Акорди з однаковими нотами
 (наприклад, Asus2 і Esus4) розрізнити можна лише за басом, а мікрофон телефона бас чує погано. Темп рахується за
-ударами по струнах: якщо граєте восьмими (вниз-вгору), він може показати вдвічі швидший темп — тоді натисніть «÷2».</p>
+ударами по струнах: якщо граєте восьмими (вниз-вгору), він може показати вдвічі швидший темп — тоді натисніть «÷2».
+Бій: четвірка — 4 рівні удари в такті, шістка — 6 ударів (↓ ↓ ↑ ↑ ↓ ↑), вісімка — 8 рівних ударів (↓↑ ↓↑ ↓↑ ↓↑).
+Рівні повільні удари прилад відрізняє від швидких лише за швидкістю, тому якщо він помиляється, натисніть назву бою, щоб зафіксувати його.</p>
 <dialog id="andlg" class="dlg" aria-labelledby="andlgh">
 <h3 id="andlgh" class="th">Налаштування аналізатора</h3>
 <label class="tsens">Чутливість до ударів <input type="range" id="anthr" min="1.2" max="5" step="0.1" aria-label="Чутливість до ударів"></label>
@@ -116,6 +121,26 @@ function showTempo() {
     : (r.conf < 0.35 ? "Темп ще не певний · " : "") + "відхилення ударів ±" + Math.round(r.jitter) + " мс";
 }
 
+// бій: автоматично показуємо, лише коли той самий результат тримається 3 оновлення поспіль
+let boyCand = null, boyN = 0, boyAuto = null;
+function showBoy() {
+  if (!shown) return;
+  const found = classifyBoy(tempo.times());
+  if (found === boyCand) boyN++; else { boyCand = found; boyN = 1; }
+  if (boyN >= 3 || !found) boyAuto = found;
+  const name = id => BOYS.find(b => b.id === id).name;
+  const el = $("anboy"), msg = $("anbmsg");
+  if (set.pat !== "auto") {
+    el.textContent = name(set.pat) + " 🔒";
+    msg.textContent = !boyAuto ? "Бій зафіксовано вручну"
+      : boyAuto === set.pat ? "Зафіксовано · гра збігається з боєм" : "Зафіксовано · на слух зараз схоже на «" + name(boyAuto) + "»";
+  } else {
+    el.textContent = boyAuto ? name(boyAuto) : "—";
+    msg.textContent = boyAuto ? BOYS.find(b => b.id === boyAuto).hint : tempo.count() < 8 ? "Бій визначається автоматично — потрібно 8 ударів" : "Бій не розпізнано — зіграйте рівніше або зафіксуйте його";
+  }
+  [].forEach.call($("anpat").children, b => { const on = b.dataset.pat === set.pat; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+}
+
 /** Під'єднати детектор ударів до мікрофона pitch.js (новий AudioContext — новий вузол). */
 function attach() {
   const m = micSource();
@@ -140,14 +165,15 @@ function init() {
   onSpectrum(handleSpec);
   onStatus(st => {
     if (st === "on") attach();
-    if (st === "off") { node = null; nodeAc = null; smooth.reset(); tempo.reset(); showChord(null); drawChroma(null); }
+    if (st === "off") { node = null; nodeAc = null; smooth.reset(); tempo.reset(); boyAuto = null; boyCand = null; showChord(null); drawChroma(null); }
     $("anstat").textContent = STATUS[st] || "";
   });
-  setInterval(showTempo, 250);
+  setInterval(() => { showTempo(); showBoy(); }, 250);
+  $("anpat").onclick = e => { const b = e.target.closest("[data-pat]"); if (!b) return; set.pat = b.dataset.pat; save(); showBoy(); };
   drawChroma(null);
   $("anhalf").onclick = () => { factor = factor > 0.5 ? factor / 2 : factor; showTempo(); };
   $("andbl").onclick = () => { factor = factor < 2 ? factor * 2 : factor; showTempo(); };
-  $("anreset").onclick = () => { tempo.reset(); factor = 1; hist.length = 0; $("anhist").innerHTML = '<span class="msg">ще нічого</span>'; showTempo(); };
+  $("anreset").onclick = () => { tempo.reset(); boyAuto = null; boyCand = null; factor = 1; hist.length = 0; $("anhist").innerHTML = '<span class="msg">ще нічого</span>'; showTempo(); showBoy(); };
   const dlg = $("andlg"), thr = $("anthr"), all = $("anall");
   // повзунок: праворуч — чутливіше, тобто менший поріг
   thr.value = (6.2 - set.thr).toFixed(1); all.checked = set.all;

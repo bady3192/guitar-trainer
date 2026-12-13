@@ -251,6 +251,7 @@ export function tempoTracker() {
   return {
     reset() { ts.length = 0; ws.length = 0; shown = null; jump = 0; last = null; },
     count() { return ts.length; },
+    times() { return ts.slice(); },
     add(t, w = 1) {
       if (ts.length && t - ts[ts.length - 1] > TEMPO.pause * 2) { ts.length = 0; ws.length = 0; } // довга пауза — нова гра
       ts.push(t); ws.push(w);
@@ -267,4 +268,39 @@ export function tempoTracker() {
       return {...last, paused: !ts.length || now - ts[ts.length - 1] > TEMPO.pause};
     },
   };
+}
+
+/** «Бій» — малюнок удару правою рукою. Назва = скільки ударів у такті (4/4):
+ *  четвірка — 4 рівні удари (↓ ↓ ↓ ↓), вісімка — 8 рівних (↓↑ ↓↑ ↓↑ ↓↑),
+ *  шістка — 6 ударів нерівно: ↓ ↓ ↑ ↑ ↓ ↑ (у восьмих: 0, 2, 3, 5, 6, 7 із 8, тобто проміжки 2-1-2-1-1-1). */
+export const BOYS = [
+  {id: "4", name: "Четвірка", hint: "4 рівні удари в такті: ↓ ↓ ↓ ↓"},
+  {id: "6", name: "Шістка", hint: "6 ударів: ↓ ↓ ↑ ↑ ↓ ↑ (два довших проміжки)"},
+  {id: "8", name: "Вісімка", hint: "8 рівних ударів: ↓↑ ↓↑ ↓↑ ↓↑"},
+];
+const SIX = [2, 1, 2, 1, 1, 1];
+const med = a => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
+
+/** Який бій грають за часами ударів ts (секунди): "4" | "6" | "8" | null (ще не ясно або інший бій).
+ *  Рівні удари: швидші за ~143 уд/хв — вісімка, повільніші — четвірка (на слух їх не відрізнити без долі,
+ *  тому, якщо вгадало не те, бій можна зафіксувати вручну). */
+export function classifyBoy(ts) {
+  const t = ts.slice(-17), iois = [];
+  for (let i = 1; i < t.length; i++) iois.push(t[i] - t[i - 1]);
+  if (iois.length < 7) return null;
+  const sorted = iois.slice().sort((a, b) => a - b), lo = sorted[Math.floor(sorted.length * 0.2)];
+  if (sorted[sorted.length - 1] > 4 * lo) return null; // пропущені удари / пауза
+  const u = med(iois.filter(x => x <= 1.35 * lo));
+  // рівні удари: усі проміжки майже однакові
+  if (Math.max(...iois) <= 1.3 * Math.min(...iois)) return u < 0.42 ? "8" : "4";
+  // шістка: проміжки — 1 або 2 одиниці, і вони йдуть колом 2-1-2-1-1-1
+  const q = iois.map(x => x / u);
+  if (!q.every(x => (x >= 0.7 && x <= 1.35) || (x >= 1.7 && x <= 2.4))) return null;
+  const qi = q.map(x => Math.round(x));
+  let best = 0;
+  for (let r = 0; r < 6; r++) {
+    let ok = 0; for (let i = 0; i < qi.length; i++) if (qi[i] === SIX[(i + r) % 6]) ok++;
+    best = Math.max(best, ok / qi.length);
+  }
+  return best >= 0.8 ? "6" : null;
 }
