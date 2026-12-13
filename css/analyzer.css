@@ -20,6 +20,12 @@
 .anbeat{width:22px;height:22px;border-radius:50%;background:var(--line)}
 .anbeat.on{animation:anbeat .3s ease-out}
 @keyframes anbeat{from{background:var(--acc);transform:scale(1.25)}to{background:var(--line);transform:scale(1)}}
+.anboy{display:flex;align-items:baseline;justify-content:center;gap:10px;margin-top:10px}
+.anboy .anlbl{margin:0}
+.anboy b{font:700 30px Georgia,serif}
+.anpat{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:6px 0 10px}
+.anpat .btn{padding:8px 12px;min-width:0}
+.anpat .btn.on{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
 .anrow{display:flex;gap:8px;justify-content:center}
 .anrow .btn{min-width:64px}
 @media (prefers-reduced-motion:reduce){.anchroma i{transition:none}.anbeat.on{animation:none;background:var(--acc)}}
