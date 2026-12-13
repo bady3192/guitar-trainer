@@ -180,12 +180,19 @@ export function chordFits(c, ch) {
  *  Якщо акорд не розпізнано (або розпізнано лише «квінту» тієї ж тоніки — Ре без терції), але хрома (c) не суперечить
  *  показаному акорду (chordFits), він лишається, поки звук не стихне.
  *  step(chord|null, loud, c?) → {cur: показаний акорд або null, changed: показаний акорд змінився}. */
+const CAND_AGO = 3;
 export function chordSmoother(STABLE = 3, WIN = 4, HOLD = 4, TAIL = 8, RECENT = 12) {
-  const win = []; let cur = null, prev = null, quiet = 0, run = 0, runName = null, curAgo = 99, prevAgo = 99;
+  const win = []; let cur = null, prev = null, quiet = 0, run = 0, runName = null, curAgo = 99, prevAgo = 99, cand = null, candAgo = 99;
   return {
-    reset() { win.length = 0; cur = prev = null; quiet = 0; run = 0; runName = null; curAgo = prevAgo = 99; },
+    reset() { win.length = 0; cur = prev = null; quiet = 0; run = 0; runName = null; curAgo = prevAgo = 99; cand = null; candAgo = 99; },
     step(ch, loud, c) {
       if (loud && cur && (!ch || ch.type === "5" && ch.root === cur.root) && chordFits(c, cur)) ch = cur; // див. chordFits
+      // Кандидат: акорд, розпізнаний у кадрі удару. Далі лишається майже лише бас (у «Ре» — Ре, Фа♯ і Ля тихі),
+      // і шаблон уже не спрацьовує, хоча хрома нічому не суперечить. Такі кадри (до CAND_AGO після удару)
+      // рахуємо голосами за кандидата, інакше акорд, розпізнаний лише в одному кадрі, не показується.
+      candAgo++;
+      if (loud && ch && ch.type !== "5") { cand = ch; candAgo = 0; }
+      else if (loud && (!ch || ch.type === "5") && cand && candAgo <= CAND_AGO && chordFits(c, cand)) ch = cand;
       const name = loud && ch ? ch.name : null; curAgo++; prevAgo++;
       win.push(name); if (win.length > WIN) win.shift();
       if (name === runName) run++; else { runName = name; run = 1; }

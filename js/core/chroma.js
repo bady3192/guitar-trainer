@@ -136,9 +136,9 @@ export function newNotes(cur, base, bw) {
  *  а наступна прозвучала чітко) або {wrong: клас ноти 0…11, pc} (нота поза акордом);
  *  pc — ріст 12 нот (для підказок). */
 export function arpDetector() {
-  const hist = []; let n = 0, on = -9, base = null, hitN = -9;
+  const hist = []; let n = 0, on = -9, base = null, hitN = -9, armed = true;
   return {
-    reset() { hist.length = 0; on = -9; base = null; hitN = -9; },
+    reset() { hist.length = 0; on = -9; base = null; hitN = -9; armed = true; },
     step(db, sr, fft, level, notes, si, gateLv = 0) {
       const bw = sr / fft, i0 = Math.ceil(75 / bw), i2 = Math.min(db.length - 1, Math.floor(4000 / bw));
       n++; const cur = db.slice(0, i2 + 1); hist.push(cur); if (hist.length > 3) hist.shift();
@@ -146,19 +146,22 @@ export function arpDetector() {
       const p1 = hist[0], p2 = hist[1];
       let fl = 0; for (let i = i0; i <= i2; i++) fl += Math.max(0, cur[i] - Math.max(p1[i], p2[i]));
       fl /= i2 - i0 + 1;
-      if (level < gateLv) { base = null; return null; }
-      if (fl >= ARP.flux && (!base || n - on > 1)) { // новий удар: запам'ятовуємо спектр до нього
+      if (level < gateLv) { base = null; armed = true; return null; }
+      // після зарахованої струни зростання тієї самої струни (вікно спектра ще заповнюється) не є новим ударом:
+      // чекаємо кадру зі спокійним спектром, інакше обертони щойно зіграної струни зарахуються наступним
+      if (fl < ARP.flux) armed = true;
+      if (fl >= ARP.flux && armed && (!base || n - on > 1)) { // новий удар: запам'ятовуємо спектр до нього
         on = n; base = new Float32Array(p1.length); for (let i = 0; i < p1.length; i++) base[i] = Math.max(p1[i], p2[i]);
         return null;
       }
       if (!base || n - on > 2) { base = null; return null; }
       const pc = newNotes(cur, base, bw), pcs = notes.map(x => x.m % 12), t = notes[si].m % 12;
       let b = 0; for (let k = 1; k < 12; k++) if (pc[k] > pc[b]) b = k;
-      if (pc[t] >= ARP.min && pc[t] >= ARP.near * pc[b]) { base = null; hitN = n; return {hit: si, pc}; }
+      if (pc[t] >= ARP.min && pc[t] >= ARP.near * pc[b]) { base = null; hitN = n; armed = false; return {hit: si, pc}; }
       // струну si мікрофон не розчув (тихо зіграна), а наступна прозвучала чітко — не застрягаємо на si
       if (si + 1 < notes.length) {
         const t2 = notes[si + 1].m % 12;
-        if (t2 !== t && t2 === b && pc[b] >= ARP.wrong && pc[b] >= ARP.clear * pc[t]) { base = null; hitN = n; return {hit: si + 1, skip: true, pc}; }
+        if (t2 !== t && !(si > 0 && t2 === notes[si - 1].m % 12) && t2 === b && pc[b] >= ARP.wrong && pc[b] >= ARP.clear * pc[t]) { base = null; hitN = n; armed = false; return {hit: si + 1, skip: true, pc}; }
       }
       const inChord = Math.max(...pcs.map(k => pc[k]));
       if (!pcs.includes(b) && pc[b] >= ARP.wrong && pc[b] >= ARP.clear * inChord && n - on === 2) { base = null; return {wrong: b, pc}; }
