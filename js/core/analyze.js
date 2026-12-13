@@ -160,18 +160,32 @@ export function chordFromSpectrum(db, sr, fft) {
   return {chord, c};
 }
 
+/** Чи не суперечить хрома c акорду ch: найсильніша нота — з акорду, а «чужих» нот мало.
+ *  Після удару звучить переважно найтовща струна (в «Ре» — бас Ре), решта нот швидко стихає, і акорд за
+ *  шаблоном не розпізнається, хоча нічого іншого не зіграно. Тоді поточний акорд просто лишаємо. */
+export function chordFits(c, ch) {
+  if (!c || !ch) return false;
+  const mx = Math.max(...c); if (!(mx > 0)) return false;
+  let inn = 0, out = 0, top = 0;
+  for (let k = 0; k < 12; k++) { if (c[k] > c[top]) top = k; if (ch.pcs.includes(k)) inn += c[k]; else out += c[k]; }
+  return ch.pcs.includes(top) && out <= 0.35 * inn;
+}
+
 /** Згладжування акордів у часі: показуємо акорд, коли він переміг у STABLE з останніх WIN
  *  кадрів; тиша або «не акорд» довше за HOLD кадрів — нічого не показуємо.
  *  Після зміни акорду попередній ще кілька десятих секунди дзвенить, і його нота може здатися
  *  септимою нового (після G грають Am — Соль ще звучить, і виходить Am7). Тому септакорд, септима
  *  якого — нота одного з двох останніх акордів, що звучав у останні RECENT кадрів (~1 с), показуємо, лише якщо він тримається
  *  TAIL кадрів поспіль. Так само завжди — великий мажорний септакорд (його септиму дає й обертон терції).
- *  step(chord|null, loud) → {cur: показаний акорд або null, changed: показаний акорд змінився}. */
+ *  Якщо акорд не розпізнано (або розпізнано лише «квінту» тієї ж тоніки — Ре без терції), але хрома (c) не суперечить
+ *  показаному акорду (chordFits), він лишається, поки звук не стихне.
+ *  step(chord|null, loud, c?) → {cur: показаний акорд або null, changed: показаний акорд змінився}. */
 export function chordSmoother(STABLE = 3, WIN = 4, HOLD = 4, TAIL = 8, RECENT = 12) {
   const win = []; let cur = null, prev = null, quiet = 0, run = 0, runName = null, curAgo = 99, prevAgo = 99;
   return {
     reset() { win.length = 0; cur = prev = null; quiet = 0; run = 0; runName = null; curAgo = prevAgo = 99; },
-    step(ch, loud) {
+    step(ch, loud, c) {
+      if (loud && cur && (!ch || ch.type === "5" && ch.root === cur.root) && chordFits(c, cur)) ch = cur; // див. chordFits
       const name = loud && ch ? ch.name : null; curAgo++; prevAgo++;
       win.push(name); if (win.length > WIN) win.shift();
       if (name === runName) run++; else { runName = name; run = 1; }
