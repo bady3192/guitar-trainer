@@ -1,0 +1,35 @@
+/* Розділ «Коло» (js/modules/circle.js) */
+.cc-wrap{padding:12px}
+#ccSvg{width:100%;max-width:420px;height:auto;display:block;margin:0 auto;touch-action:manipulation}
+.cc-n{cursor:pointer;outline:none}
+.cc-n circle{fill:var(--bg);stroke:var(--line);stroke-width:1.5;transition:fill .15s}
+.cc-n.on circle{fill:var(--acc);stroke:var(--acc)}
+.cc-n.root circle{stroke:var(--ink);stroke-width:3}
+.cc-n.dim{opacity:.38}
+.cc-n:focus-visible circle{stroke:var(--ink);stroke-width:3}
+.cc-t{font:700 12px Georgia,serif;text-anchor:middle;fill:var(--ink);pointer-events:none}
+.cc-r{font:700 8.5px Georgia,serif;text-anchor:middle;fill:var(--mute);pointer-events:none}
+.cc-n.on .cc-t,.cc-n.on .cc-r{fill:var(--accfg)}
+.cc-c{font:700 26px Georgia,serif;text-anchor:middle;fill:var(--ink)}
+.cc-cs{font-size:9px;text-anchor:middle;fill:var(--mute)}
+.cc-lay{margin:0 0 8px}
+.cc-lbl{display:block;font-size:14px;color:var(--mute);margin:0 0 6px}
+.cc-chips{display:flex;flex-wrap:wrap;gap:6px}
+.cc-chip{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font:700 15px Georgia,serif;cursor:pointer}
+.cc-chip.on{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
+.cc-chip.next{text-align:left}
+.cc-chip.next small{display:block;font:400 11px "Trebuchet MS",system-ui,sans-serif;color:var(--mute);max-width:130px}
+.cc-name{font:700 40px/1.1 Georgia,serif}
+.cc-two{display:flex;flex-direction:column;gap:8px;align-items:center}
+.cc-two svg{width:100%;max-width:300px;height:auto}
+#ccDiag svg{max-width:130px}
+.cc-cap{font-size:13px;color:var(--mute)}
+.cc-leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 3px 0 8px;border:1.5px solid currentColor}
+.cc-leg i.r{background:var(--acc);border-color:var(--acc)}.cc-leg i.g{background:var(--ok);border-color:var(--ok)}
+.cc-preset{display:block;width:100%;text-align:left;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:6px;font:inherit;cursor:pointer}
+.cc-preset b{display:block}.cc-preset span{color:var(--mute);font-size:13px;margin-right:8px}.cc-preset em{font:700 14px Georgia,serif;font-style:normal}
+.cc-seq{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
+.cc-sc{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:700 17px Georgia,serif;cursor:pointer}
+.cc-sc.play{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
+.cc-romans{margin:0 0 8px}
+@media (prefers-reduced-motion:reduce){.cc-n circle{transition:none}}

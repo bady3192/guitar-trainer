@@ -14,6 +14,8 @@ export const ICONS = {
   theory: S + '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg>',
   // прогрес: стовпчики
   prog: S + '<path d="M4 20V11M10 20V5M16 20v-6M22 20H2"/></svg>',
+  // коло: 12 точок і трикутник
+  circle: S + '<circle cx="12" cy="12" r="9"/><path d="M12 3l6.4 11.5H5.6z"/><circle cx="12" cy="3" r="1.3" fill="currentColor"/><circle cx="18.4" cy="14.5" r="1.3" fill="currentColor"/><circle cx="5.6" cy="14.5" r="1.3" fill="currentColor"/></svg>',
   // аналізатор: звукова хвиля
   analyzer: S + '<path d="M2 12h2M6 8v8M10 4v16M14 7v10M18 10v4M22 12h-2"/></svg>',
 };

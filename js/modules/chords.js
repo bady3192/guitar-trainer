@@ -51,6 +51,9 @@ function showPart(p) {
 function back() { showPart(part); window.scrollTo(0, 0); }
 function openTrainer(it) { $("cList").hidden = $("pList").hidden = true; ct.open(it, back); }
 
+/** Відкрити тренажер для довільної послідовності {id, key, deg, ch} (з розділу «Коло»); back() — куди повернутись. */
+export function openProgression(p, back) { part = "p"; $("cList").hidden = $("pList").hidden = true; ct.open({kind: "p", p}, () => { showPart("p"); if (back) back(); }); }
+
 function init() {
   ct.init();
   $("cswC").onclick = () => showPart("c");
