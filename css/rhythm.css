@@ -39,3 +39,5 @@
 .rlevel b{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:var(--bad)}
 @media (prefers-reduced-motion:reduce){.rlevel i{transition:none}}
 #tRhythm [hidden]{display:none}
+
+.rstreak{display:flex;justify-content:center;gap:28px;margin:6px 0;text-align:center;font-size:.85rem;color:var(--mute)}.rstreak b{display:block;font-size:1.5rem;color:var(--ok)}

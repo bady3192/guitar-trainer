@@ -37,6 +37,7 @@ ${gearButton("rset", "Калібрування й затримка")}
 <div class="good"><b id="rng">0</b>добре</div>
 <div class="miss"><b id="rnm">0</b>мимо</div>
 </div>
+<div class="rstreak"><div><b id="rstreak">0</b>серія точних</div><div><b id="rbest">0</b>найкраща в сесії</div></div>
 <div class="rtempo"><button class="btn ghost" id="rbm" aria-label="Повільніше">−</button><div><b id="rbpmv">70</b> уд/хв</div><button class="btn ghost" id="rbp" aria-label="Швидше">+</button></div>
 <input type="range" id="rbpm" aria-label="Темп">
 <p><button class="btn" id="rgo">Старт</button></p>
@@ -117,7 +118,7 @@ function drawThr() { $("rthr").style.left = pos(liveThr === null ? micThr() : li
 
 let bpm = BPM.start;
 // mode: "" — нічого, "run" — вправа, "cal" — калібрування
-let mode = "", ac = null, micAc = false, startT = 0, timer = 0, nextT = 0, beat = 0, beats = [], hist = [], n = {p: 0, g: 0, m: 0}, lat = 0;
+let mode = "", ac = null, micAc = false, startT = 0, timer = 0, nextT = 0, beat = 0, beats = [], hist = [], n = {p: 0, g: 0, m: 0}, streak = 0, bestStreak = 0, lat = 0;
 let dlg = null, calHidDlg = false; // віконце налаштувань; true — сховали його на час калібрування
 let calData = null, calTimers = [], want = ""; // want: яка кнопка вмикала мікрофон
 const ms = s => Math.round(s * 1000);
@@ -181,7 +182,7 @@ function sched() {
   const late = ac.currentTime - (micAc ? 0 : ac.outputLatency || 0) - lat - WINDOW / 1000 - 0.05;
   while (beats.length && beats[0].t < late) {
     const b = beats.shift();
-    if (b.n >= BEATS && !b.hit) { n.m++; rhythmHit(null, false); show(null, "Пропущено"); }
+    if (b.n >= BEATS && !b.hit) { n.m++; streak = 0; rhythmHit(null, false); show(null, "Пропущено"); }
   }
 }
 
@@ -198,11 +199,11 @@ function hit(t, side) {
   let best = null;
   beats.forEach(b => { if (Math.abs(tt - b.t) <= w && (!best || Math.abs(tt - b.t) < Math.abs(tt - best.t))) best = b; });
   if (best && best.n < BEATS) return null; // під час відліку не рахуємо
-  if (!best) { if (beats.length && beats[beats.length - 1].n >= BEATS && tt > startT) { n.m++; rhythmHit(null, false); show(null, cap(who + "поза долею")); return "miss"; } return null; }
-  if (best.hit) { n.m++; rhythmHit(null, false); show(null, cap(who + "зайвий удар")); return "miss"; }
+  if (!best) { if (beats.length && beats[beats.length - 1].n >= BEATS && tt > startT) { n.m++; streak = 0; rhythmHit(null, false); show(null, cap(who + "поза долею")); return "miss"; } return null; }
+  if (best.hit) { n.m++; streak = 0; rhythmHit(null, false); show(null, cap(who + "зайвий удар")); return "miss"; }
   best.hit = true;
   const off = ms(tt - best.t), g = grade(off);
-  if (!g) n.m++; else if (g === GRADES[0]) n.p++; else n.g++;
+  if (!g) { n.m++; streak = 0; } else if (g === GRADES[0]) { n.p++; streak++; if (streak > bestStreak) bestStreak = streak; } else { n.g++; streak = 0; }
   rhythmHit(off, !!g);
   show(off, who + (g ? g.text : MISS_TEXT));
   return g ? g.cls : "miss";
@@ -224,6 +225,7 @@ function show(off, text) {
   const total = n.p + n.g + n.m;
   $("racc").textContent = total ? Math.round(100 * (n.p + n.g) / total) + "%" : "—";
   $("rnp").textContent = n.p; $("rng").textContent = n.g; $("rnm").textContent = n.m;
+  $("rstreak").textContent = streak; $("rbest").textContent = bestStreak;
 }
 
 function drawBar() {
@@ -240,7 +242,7 @@ function drawBar() {
 
 function msg(t) { $("rmsg").textContent = t; }
 
-function resetView() { n = {p: 0, g: 0, m: 0}; hist = []; drawBar(); show(null, ""); $("roff").textContent = "—"; $("roff").className = "big rbig"; }
+function resetView() { n = {p: 0, g: 0, m: 0}; streak = 0; bestStreak = 0; hist = []; drawBar(); show(null, ""); $("roff").textContent = "—"; $("roff").className = "big rbig"; }
 
 function startRun() {
   mode = "run"; $("rgo").textContent = "Стоп"; $("rcal").disabled = true;
