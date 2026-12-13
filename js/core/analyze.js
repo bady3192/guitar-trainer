@@ -195,6 +195,8 @@ export const TEMPO = {
   need: 4,        // скільки ударів треба для першої оцінки
   center: 100,    // уд/хв — найімовірніший темп (перевага при сумнівах між темпом і подвійним/половинним)
   width: 1.2,     // ширина цієї переваги, в октавах темпу
+  fast: 0.2,      // частка «серединних» ударів, з якої темп вважаємо удвічі швидшим (приглушені удари)
+  fastLocked: 0.12, // те саме, коли бій зафіксовано як «Четвірка»
   pause: 2.5,     // с без ударів, після яких темп «на паузі» (показуємо останній)
 };
 
@@ -247,8 +249,22 @@ export function estimateTempo(ts, ws) {
 /** Слідкування за темпом: add(t, w) — новий удар; get(now) — {bpm, conf, jitter, paused} або null.
  *  Показаний темп згладжений: дрібні зміни — плавно, різка зміна (інша пісня) — після 3 оцінок поспіль. */
 export function tempoTracker() {
-  const ts = [], ws = []; let shown = null, jump = 0, last = null;
+  const ts = [], ws = []; let shown = null, jump = 0, last = null, need = TEMPO.fast;
+  /** Приглушені удари слабкі й детектор їх часто пропускає — тоді лишаються тільки гучні удари (1-й і 3-й), і
+   *  темп виходить удвічі повільнішим. Якщо між гучними ударами все ж трапляються удари посередині (хоч кожен
+   *  третій-четвертий), правильний темп — удвічі швидший. Частка = «серединні» проміжки / усі «довгі» інтервали. */
+  function fixHalf(bpm) {
+    const q = 30 / bpm; let m = 0, M = 0; // q — період удвічі швидшого темпу
+    for (let i = 1; i < ts.length; i++) {
+      const g = ts[i] - ts[i - 1];
+      if (g > 0.75 * q && g < 1.25 * q) m++; else if (g > 1.75 * q && g < 2.25 * q) M++;
+    }
+    if (m + M < 4 || bpm * 2 > TEMPO.max) return bpm;
+    return (m / 2) / (m / 2 + M) >= need ? bpm * 2 : bpm;
+  }
   return {
+    /** Якщо бій зафіксовано як «Четвірка» — удари це й є долі, тож швидший темп приймаємо охочіше. */
+    setFast(on) { need = on ? TEMPO.fastLocked : TEMPO.fast; },
     reset() { ts.length = 0; ws.length = 0; shown = null; jump = 0; last = null; },
     count() { return ts.length; },
     times() { return ts.slice(); },
@@ -256,11 +272,12 @@ export function tempoTracker() {
       if (ts.length && t - ts[ts.length - 1] > TEMPO.pause * 2) { ts.length = 0; ws.length = 0; } // довга пауза — нова гра
       ts.push(t); ws.push(w);
       while (ts.length && ts[0] < t - TEMPO.win) { ts.shift(); ws.shift(); }
-      const e = estimateTempo(ts, ws);
+      let e = estimateTempo(ts, ws);
       if (!e) return;
+      e = {...e, bpm: fixHalf(e.bpm)};
       if (shown === null) shown = e.bpm;
       else if (Math.abs(e.bpm / shown - 1) < 0.06) { shown += (e.bpm - shown) * 0.35; jump = 0; }
-      else if (++jump >= 3) { shown = e.bpm; jump = 0; }
+      else if (++jump >= (Math.abs(Math.log2(e.bpm / shown)) > 0.8 ? 6 : 3)) { shown = e.bpm; jump = 0; } // удвічі швидший/повільніший темп — обережніше
       last = {bpm: shown, conf: e.conf, jitter: e.jitter};
     },
     get(now) {

@@ -168,8 +168,9 @@ function init() {
     if (st === "off") { node = null; nodeAc = null; smooth.reset(); tempo.reset(); boyAuto = null; boyCand = null; showChord(null); drawChroma(null); }
     $("anstat").textContent = STATUS[st] || "";
   });
+  tempo.setFast(set.pat === "4");
   setInterval(() => { showTempo(); showBoy(); }, 250);
-  $("anpat").onclick = e => { const b = e.target.closest("[data-pat]"); if (!b) return; set.pat = b.dataset.pat; save(); showBoy(); };
+  $("anpat").onclick = e => { const b = e.target.closest("[data-pat]"); if (!b) return; set.pat = b.dataset.pat; save(); tempo.setFast(set.pat === "4"); showBoy(); };
   drawChroma(null);
   $("anhalf").onclick = () => { factor = factor > 0.5 ? factor / 2 : factor; showTempo(); };
   $("andbl").onclick = () => { factor = factor < 2 ? factor * 2 : factor; showTempo(); };
