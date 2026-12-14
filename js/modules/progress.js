@@ -33,6 +33,12 @@ function lastDays(f, n) {
   const d = (S.st && S.st.d) || {};
   return Object.keys(d).sort().filter(k => f.some(x => d[k][x] > 0)).slice(-n).map(k => [k, d[k]]);
 }
+/** Секунди → «2 год 05 хв», «12 хв» або «до 1 хв». */
+function fmtTime(sec) {
+  const m = Math.round(sec / 60);
+  if (m < 1) return sec > 0 ? "менше хвилини" : "—";
+  return m >= 60 ? Math.floor(m / 60) + " год " + String(m % 60).padStart(2, "0") + " хв" : m + " хв";
+}
 function sum(rows, f) { return rows.reduce((s, r) => s + (r[1][f] || 0), 0); }
 
 /** Стовпчики точності по днях. Підпис значення — лише на останньому дні; решта — у підказці. */
@@ -108,8 +114,15 @@ function render() {
   $("pchords").innerHTML = chordsCard();
   if (document.activeElement !== $("nick")) $("nick").value = S.nick || "";
   nickMsg();
-  $("pstats").innerHTML = '<h3 class="th">Загалом</h3>' + stat("Днів занять", d) + stat("Поспіль зараз", streak) + stat("Нот зіграно", S.notes || 0)
+  $("pstats").innerHTML = '<h3 class="th">Загалом</h3>' + stat("Днів занять", d) + actStats() + stat("Поспіль зараз", streak) + stat("Нот зіграно", S.notes || 0)
     + barRow("Акорди вивчено", c, CHORDS.length) + barRow("Уроки теорії", tc.done, tc.total);
+}
+
+/** Час на вправах (ноти, гами, ритм) і акордах; теорію не рахуємо. */
+function actStats() {
+  const dd = (S.st && S.st.d) || {}, keys = Object.keys(dd).sort(), t = dd[today()];
+  const all = keys.reduce((s, k) => s + (dd[k].act || 0), 0), w = keys.slice(-7).reduce((s, k) => s + (dd[k].act || 0), 0);
+  return stat("Час на вправах і акордах: усього", fmtTime(all)) + stat("Сьогодні", fmtTime(t && t.act || 0)) + stat("Останні 7 днів занять", fmtTime(w));
 }
 
 function nickMsg() {
