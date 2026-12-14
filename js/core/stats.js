@@ -3,6 +3,7 @@
 //   S.st.d["YYYY-MM-DD"] = {ok, bad, t, tn, rok, rbad, rms, rn}
 //     ok/bad — правильні й неправильні ноти; t/tn — сума секунд і кількість нот із часом;
 //     rok/rbad — удари в ритмі (влучання «добре» і краще / промахи); rms/rn — сума |відхилення| мс і кількість
+//     act — активний час на вправах і акордах, секунди (теорія не рахується)
 //     cok/cbad — тренажер акордів: правильно / неправильно зіграні струни й удари
 //   S.st.n["Фа♯"] = [ok, bad] — по назві ноти
 import {S, today, save} from "./state.js";
@@ -17,26 +18,37 @@ function day() {
 }
 /** Зберегти не частіше ніж раз на 2 с (ритм пише кожен удар). */
 function later() { clearTimeout(saveT); saveT = setTimeout(save, 2000); }
+/** Активний час: кожна спроба (нота, удар, струна акорду) додає час від попередньої, якщо пауза ≤ ACT_GAP с.
+ *  Довша пауза чи згорнута вкладка — відлік починається заново, тож перерви не рахуються. */
+const ACT_GAP = 20;
+let lastAct = 0;
+function active() {
+  const now = Date.now();
+  if (document.hidden) { lastAct = 0; return; }
+  const gap = (now - lastAct) / 1000;
+  if (lastAct && gap > 0 && gap <= ACT_GAP) { const d = day(); d.act = Math.round(((d.act || 0) + gap) * 10) / 10; }
+  lastAct = now;
+}
 function byNote(name, i) { const n = S.st.n[name] || (S.st.n[name] = [0, 0]); n[i]++; }
 
 /** Правильно зіграна нота; sec — скільки секунд пішло (або не вказано). */
 export function noteOk(name, sec) {
-  const d = day(); d.ok++;
+  active(); const d = day(); d.ok++;
   if (sec > 0 && sec < 30) { d.t = Math.round((d.t + sec) * 100) / 100; d.tn++; }
   byNote(name, 0); later();
 }
 /** Неправильна спроба: треба було зіграти name. */
-export function noteBad(name) { day().bad++; byNote(name, 1); later(); }
+export function noteBad(name) { active(); day().bad++; byNote(name, 1); later(); }
 /** Удар у ритмі: off — відхилення в мс або null (промах/пропуск); good — чи в межах оцінки. */
 export function rhythmHit(off, good) {
-  const d = day();
+  active(); const d = day();
   if (good) d.rok++; else d.rbad++;
   if (off !== null) { d.rms += Math.abs(off); d.rn++; }
   later();
 }
 
 /** Тренажер акордів: струна чи удар зіграні правильно (ok) чи ні. */
-export function chordHit(ok) { const d = day(); if (ok) d.cok = (d.cok || 0) + 1; else d.cbad = (d.cbad || 0) + 1; later(); }
+export function chordHit(ok) { active(); const d = day(); if (ok) d.cok = (d.cok || 0) + 1; else d.cbad = (d.cbad || 0) + 1; later(); }
 
 /** Зірки за точність акорду чи послідовності (0…100). */
 export function chordStars(a) { return a >= 90 ? 5 : a >= 80 ? 4 : a >= 70 ? 3 : a >= 55 ? 2 : a > 0 ? 1 : 0; }
